@@ -453,6 +453,7 @@
         const hl = DATA.HIGHLIGHT_EVENTS[detected.highlightId];
         return {
           ...hl,
+          isHighlight: true,
           targetNode: detected.targetNode,
           sourceNode: detected.sourceNode,
           thumb: this.pickEventThumb(hl),
@@ -483,6 +484,7 @@
 
       return {
         ...picked,
+        isHighlight: false,
         title: copy.title,
         desc: copy.desc,
         targetNode: tNode,

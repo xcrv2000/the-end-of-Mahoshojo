@@ -711,12 +711,13 @@
     }
 
     // ==================== 上方非阻挡突发事件弹窗 ====================
-    openEventPopup(payload, currentGold, showDevPeek = false, maxDisplaySec = 30.0) {
+    openEventPopup(payload, currentGold, showDevPeek = false, maxDisplaySec = 30.0, autoPilotMeta = null) {
       this.$('evtThumb').src = payload.thumb || 'assets/thumbs/thumb_dashcam.jpg';
       this.$('evtTitle').textContent = payload.title;
       this.$('evtDesc').textContent = payload.desc;
       this.updatePopupTimer(maxDisplaySec, maxDisplaySec);
 
+      const needManualPrompt = !!(autoPilotMeta && autoPilotMeta.isHighlight);
       const list = this.$('evtOptList');
       list.innerHTML = '';
 
@@ -726,7 +727,11 @@
         const techMeta = (!isMagic && opt.techId) ? DATA.TECH_BY_ID[opt.techId] : null;
         const branchCode = isMagic ? '' : (techMeta ? techMeta.branch : opt.slot);
         const branchCls = branchCode ? ` br-${branchCode}` : '';
-        btn.className = 'opt-btn' + branchCls + (isMagic ? ' magic-opt' : '') + (opt.locked ? ' is-locked' : '');
+        btn.className = 'opt-btn'
+          + branchCls
+          + (isMagic ? ' magic-opt' : '')
+          + (opt.locked ? ' is-locked' : '')
+          + (needManualPrompt ? ' is-manual-prompt' : '');
         btn.dataset.slot = opt.slot;
         btn.disabled = !!opt.locked;
 
@@ -750,8 +755,57 @@
         list.appendChild(btn);
       }
 
+      if (autoPilotMeta) {
+        if (autoPilotMeta.isHighlight) {
+          this.updatePopupAutoPilot({ mode: 'highlight', techName: autoPilotMeta.techName });
+        } else {
+          this.updatePopupAutoPilot({
+            mode: 'countdown',
+            techName: autoPilotMeta.techName,
+            remainSec: autoPilotMeta.delaySec || 10.0
+          });
+        }
+      } else {
+        this.updatePopupAutoPilot(null);
+      }
+
       this.$('uiTicker').classList.add('slowed');
       this.$('eventModalTop').classList.add('open');
+    }
+
+    updatePopupAutoPilot(info) {
+      const el = this.$('evtAutoHint');
+      if (!el) return;
+      if (!info) {
+        el.style.display = 'none';
+        el.className = 'event-auto-hint';
+        el.textContent = '';
+        return;
+      }
+      el.style.display = 'flex';
+      if (info.mode === 'highlight') {
+        el.className = 'event-auto-hint mode-highlight';
+        el.textContent = `✦ 重要节点 · 「${info.techName}」已暂停托管，请亲自做出选择`;
+      } else if (info.mode === 'picked') {
+        el.className = 'event-auto-hint mode-picked';
+        el.textContent = `✦ 「${info.techName}」已择优执行：[${info.pickedName || '最优方案'}]`;
+      } else if (info.mode === 'no_funds') {
+        el.className = 'event-auto-hint mode-nofunds';
+        el.textContent = `✦ 「${info.techName}」待命中 · 当前资金不足，暂无法自动出手`;
+      } else {
+        el.className = 'event-auto-hint mode-countdown';
+        el.textContent = `✦ 「${info.techName}」值守中 · ${Math.max(0, info.remainSec).toFixed(1)}s 后自动择优处置`;
+      }
+    }
+
+    highlightAutoPickedOption(slotKey, autoTechName, pickedName) {
+      const list = this.$('evtOptList');
+      if (list) {
+        list.querySelectorAll('.opt-btn').forEach(btn => {
+          btn.classList.toggle('is-auto-picked', btn.dataset.slot === slotKey);
+        });
+      }
+      this.updatePopupAutoPilot({ mode: 'picked', techName: autoTechName, pickedName });
     }
 
     refreshPopupAffordability(options, currentGold) {
@@ -774,6 +828,7 @@
     closeEventPopup() {
       this.$('eventModalTop').classList.remove('open');
       this.$('evtOptList').innerHTML = '';
+      this.updatePopupAutoPilot(null);
       this.$('uiTicker').classList.remove('slowed');
     }
 
@@ -819,7 +874,7 @@
       });
     }
 
-    // ==================== SCREEN 5: 竖屏 71 项红蓝科技树 ====================
+    // ==================== SCREEN 5: 竖屏 73 项红蓝科技树 ====================
     openTechScreen(opts = {}) {
       this.clearRunVisualFilters();
       this.showFirstGuide = !!opts.showFirstGuide;

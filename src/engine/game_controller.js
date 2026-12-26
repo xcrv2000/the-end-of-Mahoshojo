@@ -14,6 +14,8 @@
   // 全局基础倍速随玩家最高抵达世代渐进提升（最高E1: 0.8× / 最高E2: 0.9× / 最高E3: 1.0× / 最高E4及终幕: 1.2×）
   const BASE_SPEED_BY_FARTHEST_ERA = [0.8, 0.9, 1.0, 1.2];
   const POPUP_BASE_DURATION_SEC = 30.0; // 1.0× 基准下的事件响应窗口 30.0 秒（随全局基础倍速同步缩放：0.8×下约 37.5s，1.2×下约 25.0s）
+  const AUTO_SELECT_DELAY_SEC = 10.0;   // E 线托管基建（T0113/T0149）在常规事件弹出 10.0 秒后自动择优执行
+  const AUTO_PICK_HIGHLIGHT_SEC = 0.65; // 自动选中后高亮展示时长（秒），期间玩家仍可手动点击覆盖
 
   function deepClone(v) {
     return JSON.parse(JSON.stringify(v));
@@ -48,11 +50,13 @@
       this.tickerAcc = 0;
       this.tickerInterval = 8.0;
 
-      // 10s 弹窗状态
+      // 突发事件弹窗与自动托管状态
       this.activeEvent = null;
       this.popupRemain = 0;
       this.popupBuzzQueue = [];
       this.popupBuzzAcc = 0;
+      this.autoSelectElapsed = 0;
+      this.autoSelectPending = null; // { slot, techName, remain }
 
       // REB-01 灰屏退场回弹推文队列
       this.reboundPosts = [];
@@ -481,6 +485,8 @@
       this.activeEvent = null;
       this.popupRemain = 0;
       this.popupBuzzQueue = [];
+      this.autoSelectElapsed = 0;
+      this.autoSelectPending = null;
       this.feedPosts = [];
       this.lastEventLeadIndex = -1;
       this.reboundPosts = [];
@@ -717,28 +723,71 @@
         const baseSpeed = this.getBaseGameSpeed();
         const scaledRealDt = rawDt * baseSpeed * this.speedMult;
 
-        // 1. 弹窗倒计时与混播队列（基准 8.0 秒，随全局基础倍速缩放，不受弹窗 30% 世界减速影响）
+        // 1. 弹窗倒计时、自动托管与混播队列（基准 30.0 秒，随全局基础倍速缩放，不受弹窗世界减速影响）
         if (this.activeEvent) {
-          this.popupRemain = Math.max(0, this.popupRemain - scaledRealDt);
-          const dispRemain = this.popupRemain / baseSpeed;
-          this.ui.updatePopupTimer(dispRemain, POPUP_BASE_DURATION_SEC / baseSpeed);
-          const ceilSec = Math.ceil(dispRemain);
-          if (dispRemain > 0 && dispRemain <= 3.0 && ceilSec !== this.lastPopupTickSec) {
-            this.lastPopupTickSec = ceilSec;
-            this.playSfx('popup_tick');
-          }
-          this.ui.refreshPopupAffordability(this.activeEvent.options, this.hawkes.gold);
+          const dispDt = rawDt * this.speedMult;
 
-          this.popupBuzzAcc += scaledRealDt;
-          if (this.popupBuzzAcc >= 3.60 && this.popupBuzzQueue.length > 0) {
-            this.popupBuzzAcc = 0;
-            const item = this.popupBuzzQueue.shift();
-            const parsed = ENG.parseLineTweet(item.raw);
-            this.pushFeedPost(this.director.makePostObject(parsed.name, parsed.text, item.isMagicHint, null), true);
-          }
+          if (this.autoSelectPending) {
+            // 自动择优高亮展示期（0.65s）：暂缓弹窗倒计时，高亮结束后自动执行
+            this.autoSelectPending.remain -= dispDt;
+            if (this.autoSelectPending.remain <= 0) {
+              const chosenSlot = this.autoSelectPending.slot;
+              this.autoSelectPending = null;
+              this.handleEventOptionClick(chosenSlot, { isAuto: true });
+            }
+          } else {
+            this.popupRemain = Math.max(0, this.popupRemain - scaledRealDt);
+            const dispRemain = this.popupRemain / baseSpeed;
+            this.ui.updatePopupTimer(dispRemain, POPUP_BASE_DURATION_SEC / baseSpeed);
+            const ceilSec = Math.ceil(dispRemain);
+            if (dispRemain > 0 && dispRemain <= 3.0 && ceilSec !== this.lastPopupTickSec) {
+              this.lastPopupTickSec = ceilSec;
+              this.playSfx('popup_tick');
+            }
+            this.ui.refreshPopupAffordability(this.activeEvent.options, this.hawkes.gold);
 
-          if (this.popupRemain <= 0) {
-            this.handleEventIgnore(true);
+            // E 线时代托管基建（E1→T0113 / E2→T0149）：常规事件满 10s 自动择优高亮执行；高光事件永不自动选
+            const autoTech = this.hawkes.getActiveAutoPilotTech();
+            if (autoTech && !this.activeEvent.isHighlight) {
+              this.autoSelectElapsed += dispDt;
+              const autoRemain = Math.max(0, AUTO_SELECT_DELAY_SEC - this.autoSelectElapsed);
+              if (autoRemain > 0) {
+                this.ui.updatePopupAutoPilot({
+                  mode: 'countdown',
+                  techName: autoTech.name,
+                  remainSec: autoRemain
+                });
+              } else {
+                const bestOpt = this.hawkes.pickBestAffordableOption(this.activeEvent);
+                if (bestOpt) {
+                  this.autoSelectPending = {
+                    slot: bestOpt.slot,
+                    techName: autoTech.name,
+                    remain: AUTO_PICK_HIGHLIGHT_SEC
+                  };
+                  const pickedTech = bestOpt.techId ? DATA.TECH_BY_ID[bestOpt.techId] : null;
+                  this.playSfx('ui_click');
+                  this.ui.highlightAutoPickedOption(bestOpt.slot, autoTech.name, pickedTech ? pickedTech.name : bestOpt.techId);
+                } else {
+                  this.ui.updatePopupAutoPilot({
+                    mode: 'no_funds',
+                    techName: autoTech.name
+                  });
+                }
+              }
+            }
+
+            this.popupBuzzAcc += scaledRealDt;
+            if (this.popupBuzzAcc >= 3.60 && this.popupBuzzQueue.length > 0) {
+              this.popupBuzzAcc = 0;
+              const item = this.popupBuzzQueue.shift();
+              const parsed = ENG.parseLineTweet(item.raw);
+              this.pushFeedPost(this.director.makePostObject(parsed.name, parsed.text, item.isMagicHint, null), true);
+            }
+
+            if (this.popupRemain <= 0 && !this.autoSelectPending) {
+              this.handleEventIgnore(true);
+            }
           }
         }
 
@@ -852,7 +901,18 @@
       }
     }
 
-    // ==================== 10s 突发事件弹窗 ====================
+    getPopupAutoPilotMeta(payload) {
+      const autoTech = this.hawkes ? this.hawkes.getActiveAutoPilotTech() : null;
+      if (!autoTech || !payload) return null;
+      return {
+        techId: autoTech.id,
+        techName: autoTech.name,
+        isHighlight: !!payload.isHighlight,
+        delaySec: AUTO_SELECT_DELAY_SEC
+      };
+    }
+
+    // ==================== 突发事件弹窗 ====================
     triggerPopupEvent(detected) {
       const payload = this.director.resolveEventPayload(detected);
       if (!payload) return;
@@ -867,6 +927,8 @@
 
       this.activeEvent = payload;
       this.popupRemain = POPUP_BASE_DURATION_SEC;
+      this.autoSelectElapsed = 0;
+      this.autoSelectPending = null;
       this.lastPopupTickSec = -1;
       this.popupBuzzAcc = 0.6;
       this.popupBuzzQueue = this.director.buildPopupBuzzQueue(payload);
@@ -884,7 +946,13 @@
       }
 
       const baseSpeed = this.getBaseGameSpeed();
-      this.ui.openEventPopup(payload, this.hawkes.gold, IS_DEV_EMBED && this.devPeek, POPUP_BASE_DURATION_SEC / baseSpeed);
+      this.ui.openEventPopup(
+        payload,
+        this.hawkes.gold,
+        IS_DEV_EMBED && this.devPeek,
+        POPUP_BASE_DURATION_SEC / baseSpeed,
+        this.getPopupAutoPilotMeta(payload)
+      );
       if (IS_DEV_EMBED) {
         this.recordDevLog(`⚡ [触发 ${payload.id}] ${payload.proto}@N${(payload.targetNode ?? 0) + 1} · ${payload.title.slice(0, 20)}`);
         this.captureDevSnapshot(`触发 ${payload.id}`);
@@ -892,7 +960,7 @@
       }
     }
 
-    handleEventOptionClick(slotKey) {
+    handleEventOptionClick(slotKey, meta = {}) {
       if (!this.activeEvent) return;
       const opt = this.activeEvent.options.find(o => o.slot === slotKey);
       if (!opt) return;
@@ -908,6 +976,8 @@
         return;
       }
 
+      this.autoSelectElapsed = 0;
+      this.autoSelectPending = null;
       this.truncateDevFutureIfRewound();
       const ev = this.activeEvent;
       const beforeH = this.hawkes.heat;
@@ -949,15 +1019,18 @@
 
       if (IS_DEV_EMBED) {
         const afterXM = this.hawkes.xM[ev.targetNode ?? 0];
-        this.recordDevLog(`🎯 [执行 ${opt.techId}] x_M: ${beforeXM.toFixed(2)}→${afterXM.toFixed(2)} | H: ${beforeH.toFixed(1)}%→${this.hawkes.heat.toFixed(1)}%`);
+        const tag = meta.isAuto ? '🤖 [自动托管执行' : '🎯 [执行';
+        this.recordDevLog(`${tag} ${opt.techId}] x_M: ${beforeXM.toFixed(2)}→${afterXM.toFixed(2)} | H: ${beforeH.toFixed(1)}%→${this.hawkes.heat.toFixed(1)}%`);
         this.pushDevWavePoint();
-        this.captureDevSnapshot(`操作 ${opt.techId}`);
+        this.captureDevSnapshot(`${meta.isAuto ? '托管' : '操作'} ${opt.techId}`);
         this.broadcastDevState();
       }
     }
 
     handleEventIgnore(isTimeout = false) {
       if (!this.activeEvent) return;
+      this.autoSelectElapsed = 0;
+      this.autoSelectPending = null;
       this.truncateDevFutureIfRewound();
       const ev = this.activeEvent;
       this.activeEvent = null;
@@ -984,6 +1057,8 @@
       if (this.hawkes.reboundMode || this.closingBlueMode) return;
       this.playSfx('rewind_crash');
       this.activeEvent = null;
+      this.autoSelectElapsed = 0;
+      this.autoSelectPending = null;
       this.ui.closeEventPopup();
       this.restoreSpeedAfterEvent();
       this.concludeRun('manual');
@@ -1083,6 +1158,8 @@
 
     startReboundSequence() {
       this.activeEvent = null;
+      this.autoSelectElapsed = 0;
+      this.autoSelectPending = null;
       this.ui.closeEventPopup();
       this.hawkes.enterReboundMode();
       const reb = DATA.HIGHLIGHT_EVENTS['REB-01'];
@@ -1107,6 +1184,8 @@
     triggerTrueBlueEnding() {
       this.closingBlueMode = true;
       this.activeEvent = null;
+      this.autoSelectElapsed = 0;
+      this.autoSelectPending = null;
       this.ui.closeEventPopup();
 
       // 抵达 2026.12.31 后自动弹回 1× 并锁定时间与底部重开栏
@@ -1418,6 +1497,7 @@
         ui: {
           activeEvent: deepClone(this.activeEvent),
           popupRemain: this.popupRemain,
+          autoSelectElapsed: this.autoSelectElapsed,
           popupBuzzQueue: deepClone(this.popupBuzzQueue),
           feedPosts: deepClone(this.feedPosts),
           tickerText: this.currentTickerText,
@@ -1469,6 +1549,8 @@
 
       this.activeEvent = deepClone(snap.ui.activeEvent);
       this.popupRemain = snap.ui.popupRemain;
+      this.autoSelectElapsed = snap.ui.autoSelectElapsed || 0;
+      this.autoSelectPending = null;
       this.popupBuzzQueue = deepClone(snap.ui.popupBuzzQueue);
       this.feedPosts = deepClone(snap.ui.feedPosts);
       this.reboundPosts = [...snap.ui.reboundPosts];
@@ -1483,7 +1565,13 @@
       this.setTicker(snap.ui.tickerText, snap.ui.tickerAlert);
       if (this.activeEvent) {
         const baseSpeed = this.getBaseGameSpeed();
-        this.ui.openEventPopup(this.activeEvent, this.hawkes.gold, this.devPeek, POPUP_BASE_DURATION_SEC / baseSpeed);
+        this.ui.openEventPopup(
+          this.activeEvent,
+          this.hawkes.gold,
+          this.devPeek,
+          POPUP_BASE_DURATION_SEC / baseSpeed,
+          this.getPopupAutoPilotMeta(this.activeEvent)
+        );
         this.ui.updatePopupTimer(this.popupRemain / baseSpeed, POPUP_BASE_DURATION_SEC / baseSpeed);
       } else {
         this.ui.closeEventPopup();
@@ -1539,6 +1627,17 @@
             const baseSpeed = this.getBaseGameSpeed();
             this.popupRemain = Math.max(0, this.popupRemain - ENG.STEP_DT);
             this.ui.updatePopupTimer(this.popupRemain / baseSpeed, POPUP_BASE_DURATION_SEC / baseSpeed);
+            const autoTech = this.hawkes.getActiveAutoPilotTech();
+            if (autoTech && !this.activeEvent.isHighlight) {
+              this.autoSelectElapsed += ENG.STEP_DT / baseSpeed;
+              if (this.autoSelectElapsed >= AUTO_SELECT_DELAY_SEC) {
+                const bestOpt = this.hawkes.pickBestAffordableOption(this.activeEvent);
+                if (bestOpt) {
+                  this.handleEventOptionClick(bestOpt.slot, { isAuto: true });
+                  continue;
+                }
+              }
+            }
             if (this.popupRemain <= 0) { this.handleEventIgnore(true); continue; }
           }
           const simDt = this.activeEvent ? ENG.STEP_DT * this.getPopupTimeScale() : ENG.STEP_DT;
@@ -1616,6 +1715,8 @@
         if (this.ui.currentScreen !== 'main') this.beginMainRun(null);
         this.truncateDevFutureIfRewound();
         this.activeEvent = null;
+        this.autoSelectElapsed = 0;
+        this.autoSelectPending = null;
         this.ui.closeEventPopup();
         this.hawkes.reboundMode = false;
         this.hawkes.reboundElapsed = 0;
@@ -1687,7 +1788,13 @@
         this.devPeek = !!payload.on;
         if (this.activeEvent) {
           const baseSpeed = this.getBaseGameSpeed();
-          this.ui.openEventPopup(this.activeEvent, this.hawkes.gold, this.devPeek, POPUP_BASE_DURATION_SEC / baseSpeed);
+          this.ui.openEventPopup(
+            this.activeEvent,
+            this.hawkes.gold,
+            this.devPeek,
+            POPUP_BASE_DURATION_SEC / baseSpeed,
+            this.getPopupAutoPilotMeta(this.activeEvent)
+          );
           this.ui.updatePopupTimer(this.popupRemain / baseSpeed, POPUP_BASE_DURATION_SEC / baseSpeed);
         }
         this.broadcastDevState();

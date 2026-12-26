@@ -189,7 +189,7 @@
     if (scriptId === 'tab_sc_03') {
       result.backdrop = 'main';
       result.dateBadge = '彩蛋：世界外的祈愿';
-      result.choiceText = '~End~ · 返回标题';
+      result.choiceText = '~End~';
       result.allowSkip = false;
       result.beats = spoken.map((l, idx) => {
         const sp = l.speaker;

@@ -1031,6 +1031,75 @@ html, body {
   opacity: 0.65; cursor: not-allowed;
 }
 .opt-btn.cant-afford { opacity: 0.52; }
+
+/* E 线自动托管状态提示条与动画 */
+.event-auto-hint {
+  display: flex; align-items: center; justify-content: center;
+  margin: 0 0 7px; padding: 4px 10px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  background: linear-gradient(180deg, rgba(245, 243, 255, 0.94), rgba(237, 233, 254, 0.88));
+  color: #5b21b6;
+}
+.event-auto-hint.mode-picked {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: linear-gradient(180deg, rgba(254, 249, 195, 0.96), rgba(254, 243, 199, 0.92));
+  color: #92400e;
+}
+.event-auto-hint.mode-highlight {
+  border-color: rgba(245, 158, 11, 0.68);
+  background: linear-gradient(180deg, rgba(255, 251, 235, 0.96), rgba(254, 243, 199, 0.92));
+  color: #b45309;
+  animation: autoHintPulse 1.8s ease-in-out infinite;
+}
+.event-auto-hint.mode-nofunds {
+  border-color: rgba(148, 163, 184, 0.55);
+  background: rgba(241, 245, 249, 0.92);
+  color: #475569;
+}
+
+@keyframes autoHintPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.25); }
+  50% { box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.14); }
+}
+
+/* 托管 10s 自动择优后的高亮闪烁 */
+.opt-btn.is-auto-picked {
+  border-color: #f59e0b !important;
+  border-left-color: #d97706 !important;
+  background:
+    linear-gradient(90deg, rgba(251, 191, 36, 0.32) 0%, rgba(254, 243, 199, 0.26) 35%, rgba(255, 251, 235, 0.96) 100%) !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.42), 0 6px 18px rgba(245, 158, 11, 0.35) !important;
+  animation: optAutoPickFlash 0.65s ease-out forwards;
+}
+@keyframes optAutoPickFlash {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.028); }
+  100% { transform: scale(1.012); }
+}
+
+/* 开启托管时，高光事件四个选项轻微闪烁提醒玩家亲自决策 */
+.opt-btn.is-manual-prompt {
+  animation: optManualPromptPulse 1.75s ease-in-out infinite;
+}
+.opt-btn.is-manual-prompt.is-locked {
+  animation: optManualPromptPulseLocked 1.75s ease-in-out infinite;
+}
+@keyframes optManualPromptPulse {
+  0%, 100% {
+    box-shadow: 0 2px 8px rgba(14, 165, 233, 0.10), 0 0 0 0 rgba(245, 158, 11, 0.0);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 3px 14px rgba(245, 158, 11, 0.28), 0 0 0 2px rgba(245, 158, 11, 0.36);
+    filter: brightness(1.035);
+  }
+}
+@keyframes optManualPromptPulseLocked {
+  0%, 100% { opacity: 0.62; box-shadow: none; }
+  50% { opacity: 0.78; box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.24); }
+}
 .opt-title { font-size: 12px; font-weight: 500; color: var(--text-main); line-height: 1.5; }
 .opt-tech-tag { font-weight: 800; margin-right: 4px; color: var(--text-main); }
 .opt-btn.br-A .opt-tech-tag { color: #b91c1c; }

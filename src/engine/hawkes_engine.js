@@ -1522,6 +1522,192 @@
       return { ok: true, method: t.branch, techId: t.id, costG: cost, addTaint: 0 };
     }
 
+    // 获取当前时代处于激活状态的自动托管基建（E1→T0113，E2→T0149）
+    getActiveAutoPilotTech() {
+      const cf = this.saveStore.getEraCashflow(this.eraIdx);
+      for (const t of cf.activeList) {
+        if (t.simOp === 'auto_pilot' && t.autoEra === this.eraIdx) {
+          return t;
+        }
+      }
+      return null;
+    }
+
+    // 轻量快照/恢复：用于无副作用地评估弹窗内买得起的非魔法选项
+    _captureEvalState() {
+      return {
+        interventionsCount: this.interventionsCount,
+        gold: this.gold,
+        pollution: this.pollution,
+        heat: this.heat,
+        R: this.R.map(r => [...r]),
+        D: [...this.D],
+        xM: [...this.xM],
+        T: [...this.T],
+        lambda: [...this.lambda],
+        nodeHeat: [...this.nodeHeat],
+        edgeDamp: [...this.edgeDamp],
+        edgeDampMult: [...this.edgeDampMult],
+        selfDamp: [...this.selfDamp],
+        selfDampMult: [...this.selfDampMult],
+        nodeBetaBoost: [...this.nodeBetaBoost],
+        nodeCapScale: [...this.nodeCapScale],
+        nodeCapTimer: [...this.nodeCapTimer],
+        theta: [...this.theta],
+        muM: [...this.muM],
+        alpha: this.alpha.map(r => [...r]),
+        permAlphaScale: this.permAlphaScale.map(r => [...r]),
+        permMuMScale: [...this.permMuMScale],
+        permThetaAdd: [...this.permThetaAdd],
+        tags: { ...this.tags },
+        appliedPermOps: new Set(this.appliedPermOps)
+      };
+    }
+
+    _restoreEvalState(s) {
+      this.interventionsCount = s.interventionsCount;
+      this.gold = s.gold;
+      this.pollution = s.pollution;
+      this.heat = s.heat;
+      this.R = s.R;
+      this.D = s.D;
+      this.xM = s.xM;
+      this.T = s.T;
+      this.lambda = s.lambda;
+      this.nodeHeat = s.nodeHeat;
+      this.edgeDamp = s.edgeDamp;
+      this.edgeDampMult = s.edgeDampMult;
+      this.selfDamp = s.selfDamp;
+      this.selfDampMult = s.selfDampMult;
+      this.nodeBetaBoost = s.nodeBetaBoost;
+      this.nodeCapScale = s.nodeCapScale;
+      this.nodeCapTimer = s.nodeCapTimer;
+      this.theta = s.theta;
+      this.muM = s.muM;
+      this.alpha = s.alpha;
+      this.permAlphaScale = s.permAlphaScale;
+      this.permMuMScale = s.permMuMScale;
+      this.permThetaAdd = s.permThetaAdd;
+      this.tags = s.tags;
+      this.appliedPermOps = s.appliedPermOps;
+    }
+
+    // 确定性前瞻 8 秒评估单个买得起的世俗选项，选出对当前局势压制最强的最优解（永不选 MAGIC）
+    pickBestAffordableOption(eventPayload) {
+      if (!eventPayload || !Array.isArray(eventPayload.options)) return null;
+      const candidates = eventPayload.options.filter(opt => {
+        if (!opt || opt.locked) return false;
+        if (opt.slot === 'M' || opt.techId === 'MAGIC') return false;
+        const cost = this.getEffectiveTechCost(opt.techId);
+        return this.gold >= cost;
+      });
+      if (!candidates.length) return null;
+      if (candidates.length === 1) return candidates[0];
+
+      const target = (typeof eventPayload.targetNode === 'number' && eventPayload.targetNode >= 0 && eventPayload.targetNode < N)
+        ? eventPayload.targetNode : this.lastShockNode;
+      const nodeCode = `N${target + 1}`;
+      const proto = eventPayload.proto || null;
+      const cf = this.saveStore.getEraCashflow(this.eraIdx);
+      const activeIds = new Set(cf.activeList.map(t => t.id));
+      const baseDelta = this.eraIdx === 3 ? 0.120 : (this.eraIdx === 2 ? 0.095 : 0.075);
+      const deltaE = (activeIds.has('T0060') && this.eraIdx === 3) ? baseDelta * 0.40 : baseDelta;
+      const evalDt = 0.5;
+      const rolloutSteps = 16; // 8.0s 确定性均值推演
+
+      let bestOpt = null;
+      let bestScore = -Infinity;
+
+      for (const opt of candidates) {
+        const snap = this._captureEvalState();
+        let score = -Infinity;
+        try {
+          const t = DATA.TECH_BY_ID[opt.techId];
+          const isNewPermD = !!(t && t.branch === 'D' && !this.appliedPermOps.has(t.id));
+          const res = this.executeAction(opt.techId, target, 0, proto);
+          if (res && res.ok) {
+            for (let step = 0; step < rolloutSteps; step++) {
+              const decayE = Math.exp(-deltaE * evalDt);
+              for (let i = 0; i < N; i++) {
+                this.D[i] *= decayE;
+                if (this.edgeDamp[i] > 0) this.edgeDamp[i] = Math.max(0, this.edgeDamp[i] - evalDt);
+                if (this.selfDamp[i] > 0) this.selfDamp[i] = Math.max(0, this.selfDamp[i] - evalDt);
+                if (this.nodeBetaBoost[i] > 0) this.nodeBetaBoost[i] = Math.max(0, this.nodeBetaBoost[i] - evalDt);
+                if (this.nodeCapScale[i] < 1.0) this.nodeCapScale[i] = Math.min(1.0, this.nodeCapScale[i] + 0.015 * evalDt);
+              }
+              const prevLam = [...this.lambda];
+              for (let j = 0; j < N; j++) {
+                for (let i = 0; i < N; i++) {
+                  const betaEff = this.beta * (this.nodeBetaBoost[i] > 0 ? 2.4 : 1.0);
+                  this.R[j][i] *= Math.exp(-betaEff * evalDt);
+                  let a = this.getEffAlpha(j, i);
+                  if (j === i && this.selfDamp[i] > 0) a *= this.selfDampMult[i];
+                  if (a > 0) this.R[j][i] += a * prevLam[j] * evalDt;
+                }
+              }
+              this.computeActivation();
+              let sumH = 0;
+              for (let i = 0; i < N; i++) {
+                const meta = DATA.NODES_META[i];
+                const effC = meta.C * this.nodeCapScale[i];
+                const ratio = this.lambda[i] / effC;
+                if (ratio > 0.38) {
+                  this.nodeHeat[i] = Math.min(meta.maxHeat, this.nodeHeat[i] + meta.weight * (ratio - 0.38) * 18.0 * evalDt);
+                } else {
+                  this.nodeHeat[i] = Math.max(0, this.nodeHeat[i] - (0.38 - ratio) * 4.6 * evalDt);
+                }
+                sumH += this.nodeHeat[i];
+              }
+              this.heat = Math.min(100, sumH);
+            }
+
+            let weightedPressure = 0;
+            for (let k = 0; k < N; k++) {
+              const meta = DATA.NODES_META[k];
+              const effC = meta.C * this.nodeCapScale[k];
+              const ratio = this.lambda[k] / effC;
+              const xmRatio = this.xM[k] / Math.max(0.1, this.T[k]);
+              weightedPressure += meta.weight * (ratio * 24 + xmRatio * 12);
+            }
+            const targetPressure = this.xM[target] / Math.max(0.1, this.T[target]);
+            const n2Backlash = Math.max(0, this.nodeHeat[1] - snap.nodeHeat[1]);
+            const evMatch = proto && t && (t.events || []).includes(proto);
+            const ndMatch = t && (t.nodes || []).includes(nodeCode);
+            const matchBonus = (evMatch && ndMatch) ? 4.5 : ((evMatch || ndMatch) ? 1.5 : 0);
+            const permBonus = isNewPermD ? (snap.heat < 45 ? 0.8 : 0.2) : 0;
+
+            // 风险分级：低热期避免为微小过量压制而花光家底（保留后续高光事件底钱）；高热危机时优先全力保命
+            const postHeatCost = this.heat > 25 ? (25 * 1.4 + (this.heat - 25) * 3.4) : (this.heat * 1.4);
+            const effCostG = res.costG || 0;
+            const remainG = Math.max(0, snap.gold - effCostG);
+            const reserveFloor = this.eraIdx === 0 ? 64 : (this.eraIdx === 1 ? 115 : 140);
+            const reservePenalty = (this.heat < 35 && remainG < reserveFloor)
+              ? ((reserveFloor - remainG) / reserveFloor) * 26.0
+              : 0;
+            const costPenalty = this.heat < 30
+              ? (effCostG * 0.14 + reservePenalty)
+              : (effCostG * 0.022);
+
+            score = -postHeatCost
+              - weightedPressure * 0.72
+              - targetPressure * 8.0
+              - n2Backlash * 1.6
+              + matchBonus
+              + permBonus
+              - costPenalty;
+          }
+        } finally {
+          this._restoreEvalState(snap);
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestOpt = opt;
+        }
+      }
+      return bestOpt;
+    }
+
     // 超时或不操作时：未压制的火势自激并向外溢出（蓝线建制与对应舆论场深耕可真实缓和波澜）
     applyTimeoutPenalty(targetNodeIdx = 0) {
       const i = (typeof targetNodeIdx === 'number' && targetNodeIdx >= 0 && targetNodeIdx < N) ? targetNodeIdx : 0;
