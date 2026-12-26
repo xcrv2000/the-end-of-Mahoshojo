@@ -149,7 +149,7 @@
 
     syncAudioForRun() {
       if (!this.audio || IS_DEV_EMBED || this.closingBlueMode) return;
-      const totalDur = (DATA && DATA.RUN_DURATION_SEC) || 660;
+      const totalDur = (DATA && DATA.RUN_DURATION_SEC) || 300;
       const runProgress = Math.min(1, Math.max(0, this.hawkes.time / totalDur));
       const bp = this.saveStore.getBlueProgress ? this.saveStore.getBlueProgress() : 0;
       this.audio.setGameState({
@@ -1077,7 +1077,7 @@
         return;
       }
 
-      // 红方撑满 11:00（首次或仍有干预）→ REB-01 灰屏退场回弹
+      // 红方撑满 05:00（首次或仍有干预）→ REB-01 灰屏退场回弹
       this.startReboundSequence();
     }
 
@@ -1098,7 +1098,7 @@
       this.setTicker(uiCopy('act4_rebound_ticker', '快讯刷新异常：多地信号同时涌入，历史旧档正在高频重现……'), true);
       this.syncMainHUD();
       if (IS_DEV_EMBED) {
-        this.recordDevLog('🌫️ [11:00 触发 REB-01] 灰屏退场回弹启动');
+        this.recordDevLog('🌫️ [05:00 触发 REB-01] 灰屏退场回弹启动');
         this.captureDevSnapshot('触发 REB-01');
         this.broadcastDevState();
       }
@@ -1619,7 +1619,7 @@
         this.ui.closeEventPopup();
         this.hawkes.reboundMode = false;
         this.hawkes.reboundElapsed = 0;
-        const targetEra = targetSec >= 540 ? 3 : (targetSec >= 360 ? 2 : (targetSec >= 180 ? 1 : 0));
+        const targetEra = targetSec >= 240 ? 3 : (targetSec >= 160 ? 2 : (targetSec >= 80 ? 1 : 0));
         // 同步推进已抵达时代与资金等级，确保跳转到 E2/E3/E4 时科技树正确解锁对应时代科技
         if (targetEra > s.farthestEraReached) {
           for (let e = s.farthestEraReached + 1; e <= targetEra; e++) {
@@ -1635,7 +1635,7 @@
         }
         this.hawkes.time = targetSec;
         this.hawkes.globalPopupCD = 0;
-        if (targetSec < 145) this.hawkes.e1GatekeeperFired = false;
+        if (targetSec < 64) this.hawkes.e1GatekeeperFired = false;
         this.setTicker(this.director.rollNewsTicker(), false);
         this.syncMainHUD();
         this.recordDevLog(`⏩ [跳转时间] t=${targetSec}s (${this.hawkes.getEraCode()} · 已解锁至 E${s.farthestEraReached + 1})`);

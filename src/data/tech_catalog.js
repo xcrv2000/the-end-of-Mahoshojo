@@ -1,38 +1,38 @@
-/* 《魔法少女的终结》核心技术图谱（71 项红蓝双阶段）+ 11 分钟时代经济与霍克斯参数表 */
+/* 《魔法少女的终结》核心技术图谱（71 项红蓝双阶段）+ 5 分钟时代经济与霍克斯参数表 */
 (function (root) {
   root.MG_DATA = root.MG_DATA || {};
 
-  // 时代时间分布（严格对齐文案组 3/3/3/2 分钟 = 660 秒；2004.06.01 → 2026.12.31）
+  // 时代时间分布（5 分钟 = 300 秒：80 / 80 / 80 / 60s；2004.06.01 → 2026.12.31）
   const ERA_TIMELINE = [
-    { idx: 0, code: 'E1', name: '门户与论坛时代',   startSec: 0,   endSec: 180, startYear: 2004, startMonth: 6, startDay: 1,  endYear: 2009, endMonth: 12, endDay: 31 },
-    { idx: 1, code: 'E2', name: '移动社交时代',     startSec: 180, endSec: 360, startYear: 2010, startMonth: 1, startDay: 1,  endYear: 2015, endMonth: 12, endDay: 31 },
-    { idx: 2, code: 'E3', name: '短视频与算法时代', startSec: 360, endSec: 540, startYear: 2016, startMonth: 1, startDay: 1,  endYear: 2021, endMonth: 12, endDay: 31 },
-    { idx: 3, code: 'E4', name: '生成式 AI 时代',   startSec: 540, endSec: 660, startYear: 2022, startMonth: 1, startDay: 1,  endYear: 2026, endMonth: 12, endDay: 31 }
+    { idx: 0, code: 'E1', name: '门户与论坛时代',   startSec: 0,   endSec: 80,  startYear: 2004, startMonth: 6, startDay: 1,  endYear: 2009, endMonth: 12, endDay: 31 },
+    { idx: 1, code: 'E2', name: '移动社交时代',     startSec: 80,  endSec: 160, startYear: 2010, startMonth: 1, startDay: 1,  endYear: 2015, endMonth: 12, endDay: 31 },
+    { idx: 2, code: 'E3', name: '短视频与算法时代', startSec: 160, endSec: 240, startYear: 2016, startMonth: 1, startDay: 1,  endYear: 2021, endMonth: 12, endDay: 31 },
+    { idx: 3, code: 'E4', name: '生成式 AI 时代',   startSec: 240, endSec: 300, startYear: 2022, startMonth: 1, startDay: 1,  endYear: 2026, endMonth: 12, endDay: 31 }
   ];
-  const RUN_DURATION_SEC = 660;
+  const RUN_DURATION_SEC = 300;
 
-  // 8 段时代情报曲线（6-12-20-30-42-56-76-90，对齐 3/3/3/2 半程与终点）
+  // 8 段时代情报曲线（6-12-20-30-42-56-76-90，对齐 80/80/80/60s 半程与终点）
   const INTEL_SEGMENTS = [
-    { label: 'E1前', start: 0,   end: 90,  gain: 6,  flavor: '你记住了明天的彩票开奖号与几支短线异动。' },
-    { label: 'E1后', start: 90,  end: 180, gain: 12, flavor: '你记住了老城区动迁地段与早期抢手域名。' },
-    { label: 'E2前', start: 180, end: 270, gain: 20, flavor: '你记住了今后三年的股市起伏与移动风口。' },
-    { label: 'E2后', start: 270, end: 360, gain: 30, flavor: '你记住了几家即将改变社交格局的初创公司。' },
-    { label: 'E3前', start: 360, end: 450, gain: 42, flavor: '你记住了未来五年的监管与平台流量大潮。' },
-    { label: 'E3后', start: 450, end: 540, gain: 56, flavor: '你记住了短视频消费周期与舆论变现密码。' },
-    { label: 'E4前', start: 540, end: 600, gain: 76, flavor: '你记住了算力与大模型爆发前夜的关键押注。' },
-    { label: 'E4后', start: 600, end: 660, gain: 90, flavor: '你把整整一代人的时代脉搏尽数刻进了记忆。' }
+    { label: 'E1前', start: 0,   end: 40,  gain: 6,  flavor: '你记住了明天的彩票开奖号与几支短线异动。' },
+    { label: 'E1后', start: 40,  end: 80,  gain: 12, flavor: '你记住了老城区动迁地段与早期抢手域名。' },
+    { label: 'E2前', start: 80,  end: 120, gain: 20, flavor: '你记住了今后三年的股市起伏与移动风口。' },
+    { label: 'E2后', start: 120, end: 160, gain: 30, flavor: '你记住了几家即将改变社交格局的初创公司。' },
+    { label: 'E3前', start: 160, end: 200, gain: 42, flavor: '你记住了未来五年的监管与平台流量大潮。' },
+    { label: 'E3后', start: 200, end: 240, gain: 56, flavor: '你记住了短视频消费周期与舆论变现密码。' },
+    { label: 'E4前', start: 240, end: 270, gain: 76, flavor: '你记住了算力与大模型爆发前夜的关键押注。' },
+    { label: 'E4后', start: 270, end: 300, gain: 90, flavor: '你把整整一代人的时代脉搏尽数刻进了记忆。' }
   ];
 
   // 第四幕（天气：霾 · 蓝线解锁后）专属 8 段「带回的未来情报」文案
   const ACT4_INTEL_SEGMENTS = [
-    { label: 'E1前', start: 0,   end: 90,  flavor: '你记住了老街巷口每一盏坏掉的路灯，和放学路上总爱多看两眼天空的学生。' },
-    { label: 'E1后', start: 90,  end: 180, flavor: '你记住了晚报总编室熬夜校稿的灯光，和那些愿意把事情问清楚的普通读者。' },
-    { label: 'E2前', start: 180, end: 270, flavor: '你记住了暴雨夜里拼车回家的人群，和楼下那家总留着一盏灯的面馆。' },
-    { label: 'E2后', start: 270, end: 360, flavor: '你记住了广场上随手转发前犹豫的那三秒，和几份认真核对过时间的旧笔记。' },
-    { label: 'E3前', start: 360, end: 450, flavor: '你记住了短视频狂欢背后很快散去的热度，和公园里安静散步的街坊。' },
-    { label: 'E3后', start: 450, end: 540, flavor: '你记住了算法停转之后依然留在生活里的声音，和那些肯替陌生人撑一把伞的人。' },
-    { label: 'E4前', start: 540, end: 600, flavor: '你记住了灰霾笼罩的城市里，依然有人在草地市集、旧书摊和夜风中认真生活。' },
-    { label: 'E4后', start: 600, end: 660, flavor: '走完一整代人的二十二年，你终于记住了比遮掩更长久的东西。' }
+    { label: 'E1前', start: 0,   end: 40,  flavor: '你记住了老街巷口每一盏坏掉的路灯，和放学路上总爱多看两眼天空的学生。' },
+    { label: 'E1后', start: 40,  end: 80,  flavor: '你记住了晚报总编室熬夜校稿的灯光，和那些愿意把事情问清楚的普通读者。' },
+    { label: 'E2前', start: 80,  end: 120, flavor: '你记住了暴雨夜里拼车回家的人群，和楼下那家总留着一盏灯的面馆。' },
+    { label: 'E2后', start: 120, end: 160, flavor: '你记住了广场上随手转发前犹豫的那三秒，和几份认真核对过时间的旧笔记。' },
+    { label: 'E3前', start: 160, end: 200, flavor: '你记住了短视频狂欢背后很快散去的热度，和公园里安静散步的街坊。' },
+    { label: 'E3后', start: 200, end: 240, flavor: '你记住了算法停转之后依然留在生活里的声音，和那些肯替陌生人撑一把伞的人。' },
+    { label: 'E4前', start: 240, end: 270, flavor: '你记住了灰霾笼罩的城市里，依然有人在草地市集、旧书摊和夜风中认真生活。' },
+    { label: 'E4后', start: 270, end: 300, flavor: '走完一整代人的二十二年，你终于记住了比遮掩更长久的东西。' }
   ];
 
   // 四时代自动资金盘（收紧跨时代资金流，迫使玩家结合性价比与 E 线维持费进行预算管理）

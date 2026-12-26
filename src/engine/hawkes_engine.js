@@ -1,4 +1,4 @@
-/* 《魔法少女的终结》核心网络化霍克斯过程 + 有限认知激活引擎（660s = 3/3/3/2 校准版） */
+/* 《魔法少女的终结》核心网络化霍克斯过程 + 有限认知激活引擎（300s = 80/80/80/60s 5 分钟校准版） */
 (function (root) {
   const DATA = root.MG_DATA;
   const N = 5;
@@ -322,9 +322,9 @@
         reachedEnd: false
       };
 
-      // 检查是否跨入新时代（180s / 360s / 540s）
+      // 检查是否跨入新时代（80s / 160s / 240s）
       if (!this.reboundMode) {
-        const targetEra = this.time >= 540 ? 3 : (this.time >= 360 ? 2 : (this.time >= 180 ? 1 : 0));
+        const targetEra = this.time >= 240 ? 3 : (this.time >= 160 ? 2 : (this.time >= 80 ? 1 : 0));
         if (targetEra > this.eraIdx) {
           this.saveStore.onReachEra(targetEra);
           const cfNew = this.saveStore.getEraCashflow(targetEra);
@@ -374,8 +374,8 @@
         const legacyECount = ['T0091', 'T0094', 'T0092', 'T0118'].filter(id => this.saveStore.isUnlocked(id)).length;
         const activeECount = this.gold > 0 ? cf.activeList.length : 0;
         e4InfraGuard = Math.max(0.75, 1.0 - activeECount * 0.021 - legacyECount * 0.012);
-        // E4 前 30 秒（540s~570s）渐进升温斜坡，避免刚进时代来不及看选项就爆炸
-        e4Ramp = Math.min(1.0, Math.max(0.0, (this.time - 540) / 30));
+        // E4 前 15 秒（240s~255s，占 E4 总长 25%）渐进升温斜坡，避免刚进时代来不及看选项就爆炸
+        e4Ramp = Math.min(1.0, Math.max(0.0, (this.time - 240) / 15));
       }
 
       // 噪音衰减率随时代加快（AI 时代信息半衰期极短，缺少 T0060 全天候运维将迅速触发 M6 反扑）
@@ -476,8 +476,8 @@
           const rampSplash = 0.65 + 0.35 * e4Ramp;
           this.R[2][2] += 1.24 * m1Scale * splashGuard * rampSplash * this.getSphereShockDamp(2);
           this.R[2][3] += 0.88 * m1Scale * splashGuard * rampSplash * this.getSphereShockDamp(3);
-          // 生成式 AI 时代重尾黑天鹅共振：仅在进入 E4 满 30 秒后（570s+）才可能触发，避免刚进时代就被黑天鹅秒杀
-          if (this.time >= 570 && Math.random() < 0.17) {
+          // 生成式 AI 时代重尾黑天鹅共振：仅在进入 E4 满 15 秒后（255s+）才可能触发，避免刚进时代就被黑天鹅秒杀
+          if (this.time >= 255 && Math.random() < 0.17) {
             const bsScale = m1Scale * ((hasAI08 && this.gold > 0) ? 0.98 : 1.22);
             const bsAmp = 6.20;
             this.R[0][0] += (bsAmp * 0.64) * bsScale * this.getSphereShockDamp(0);
@@ -516,7 +516,7 @@
       }
       this.heat = Math.min(100, sumHeat);
 
-      // 判定失败（热度满 100%）或到达 11:00 终点
+      // 判定失败（热度满 100%）或到达 05:00 终点
       if (this.heat >= 100) {
         out.awakened = true;
         return out;
@@ -528,11 +528,11 @@
       }
 
       // 事件与高光/守门判定（高光事件具有最高调度优先级，永不被普通事件覆盖或因冷却错过）
-      // 终幕无操作通关前最后几秒（t >= 646s）静默不再弹事件，以免遮盖终幕抵达画面
+      // 终幕无操作通关前最后几秒（t >= 292s）静默不再弹事件，以免遮盖终幕抵达画面
       const epilogueQuiet = !!(
         this.saveStore && this.saveStore.data && this.saveStore.data.redFirstCleared &&
         this.interventionsCount === 0 &&
-        this.time >= (DATA.RUN_DURATION_SEC - 14)
+        this.time >= (DATA.RUN_DURATION_SEC - 8)
       );
       if (allowPopupTrigger && !epilogueQuiet) {
         const hlPending = this.hasDueHighlight();
@@ -562,26 +562,26 @@
     hasDueHighlight() {
       const t = this.time;
       if (this.eraIdx === 0) {
-        if (t >= 62 && !this.firedHighlights.has('E1-K1')) return true;
-        if (t >= 145 && !this.e1GatekeeperFired) return true;
+        if (t >= 28 && !this.firedHighlights.has('E1-K1')) return true;
+        if (t >= 64 && !this.e1GatekeeperFired) return true;
       } else if (this.eraIdx === 1) {
-        if (t >= 225 && !this.firedHighlights.has('E2-K1')) return true;
-        if (t >= 305 && !this.firedHighlights.has('E2-K2')) return true;
+        if (t >= 100 && !this.firedHighlights.has('E2-K1')) return true;
+        if (t >= 136 && !this.firedHighlights.has('E2-K2')) return true;
       } else if (this.eraIdx === 2) {
-        if (t >= 420 && !this.firedHighlights.has('E3-K1')) return true;
+        if (t >= 188 && !this.firedHighlights.has('E3-K1')) return true;
       } else if (this.eraIdx === 3) {
-        if (t >= 574 && !this.firedHighlights.has('E4-K1')) return true;
-        if (t >= 616 && !this.firedHighlights.has('E4-K2')) return true;
+        if (t >= 257 && !this.firedHighlights.has('E4-K1')) return true;
+        if (t >= 278 && !this.firedHighlights.has('E4-K2')) return true;
       }
       return false;
     }
 
-    // 调度高光事件 + E1 末段(145s+) N5 权威唤醒守门（移除早截断上限，只要仍在对应时代内即必触发）
+    // 调度高光事件 + E1 末段(64s+) N5 权威唤醒守门（移除早截断上限，只要仍在对应时代内即必触发）
     checkScheduledHighlight() {
       const t = this.time;
 
-      // E1-K1: 老火车站暴雨夜（62s 起）
-      if (this.eraIdx === 0 && t >= 62 && !this.firedHighlights.has('E1-K1')) {
+      // E1-K1: 老火车站暴雨夜（28s 起）
+      if (this.eraIdx === 0 && t >= 28 && !this.firedHighlights.has('E1-K1')) {
         this.firedHighlights.add('E1-K1');
         const scale = (this.tags.bluePrebunk ? 0.65 : 1.0) * this.getSphereShockDamp(3);
         this.R[3][3] += 2.65 * scale;
@@ -589,8 +589,8 @@
         return { highlightId: 'E1-K1', proto: 'M1', targetNode: 3, sourceNode: null };
       }
 
-      // E1-K2: 地方台《晚间民生》（145s 起强制 N5 守门事件，保证前三周目极难闯出第一幕）
-      if (this.eraIdx === 0 && t >= 145 && !this.e1GatekeeperFired) {
+      // E1-K2: 地方台《晚间民生》（64s 起强制 N5 守门事件，保证前三周目极难闯出第一幕）
+      if (this.eraIdx === 0 && t >= 64 && !this.e1GatekeeperFired) {
         this.e1GatekeeperFired = true;
         this.firedHighlights.add('E1-K2');
         const boost = this.saveStore.data.runCount <= 3 ? 5.05 : 2.80;
@@ -601,8 +601,8 @@
         return { highlightId: 'E1-K2', proto: 'M5', targetNode: 4, sourceNode: 2 };
       }
 
-      // E2-K1: 早高峰高架桥行车记录仪（225s 起）
-      if (this.eraIdx === 1 && t >= 225 && !this.firedHighlights.has('E2-K1')) {
+      // E2-K1: 早高峰高架桥行车记录仪（100s 起）
+      if (this.eraIdx === 1 && t >= 100 && !this.firedHighlights.has('E2-K1')) {
         this.firedHighlights.add('E2-K1');
         const scale = (this.tags.liarDividend ? 0.75 : 1.0) * (this.tags.bluePrebunk ? 0.65 : 1.0) * this.getSphereShockDamp(3);
         this.R[3][3] += 3.55 * scale;
@@ -611,8 +611,8 @@
         return { highlightId: 'E2-K1', proto: 'M1', targetNode: 3, sourceNode: 2 };
       }
 
-      // E2-K2: 知名学者万字长微博（305s 起）
-      if (this.eraIdx === 1 && t >= 305 && !this.firedHighlights.has('E2-K2')) {
+      // E2-K2: 知名学者万字长微博（136s 起）
+      if (this.eraIdx === 1 && t >= 136 && !this.firedHighlights.has('E2-K2')) {
         this.firedHighlights.add('E2-K2');
         const scale = (this.tags.bluePrebunk ? 0.60 : 1.0) * this.getSphereShockDamp(4);
         this.R[4][4] += 4.10 * scale;
@@ -621,8 +621,8 @@
         return { highlightId: 'E2-K2', proto: 'M5', targetNode: 4, sourceNode: 3 };
       }
 
-      // E3-K1: 中心广场少女当众发光哭喊（420s 起）
-      if (this.eraIdx === 2 && t >= 420 && !this.firedHighlights.has('E3-K1')) {
+      // E3-K1: 中心广场少女当众发光哭喊（188s 起）
+      if (this.eraIdx === 2 && t >= 188 && !this.firedHighlights.has('E3-K1')) {
         this.firedHighlights.add('E3-K1');
         const m1Scale = (this.tags.liarDividend ? 0.75 : 1.0) * (this.tags.bluePrebunk ? 0.60 : 1.0);
         const bScale = (this.tags.bluePrebunk ? 0.60 : 1.0);
@@ -634,8 +634,8 @@
         return { highlightId: 'E3-K1', proto: 'M1', targetNode: 3, sourceNode: 2 };
       }
 
-      // E4-K1: 暴雨夜地铁口百人无剪辑直拍（574s 起，避开开局 30s 适应窗，检验骗子红利/伪花絮与基建沉淀）
-      if (this.eraIdx === 3 && t >= 574 && !this.firedHighlights.has('E4-K1')) {
+      // E4-K1: 暴雨夜地铁口百人无剪辑直拍（257s 起，避开开局 15s 适应窗，检验骗子红利/伪花絮与基建沉淀）
+      if (this.eraIdx === 3 && t >= 257 && !this.firedHighlights.has('E4-K1')) {
         this.firedHighlights.add('E4-K1');
         const cf4 = this.saveStore.getEraCashflow(3);
         const legCnt = ['T0091', 'T0094', 'T0092', 'T0118'].filter(id => this.saveStore.isUnlocked(id)).length;
@@ -650,8 +650,8 @@
         return { highlightId: 'E4-K1', proto: 'M1', targetNode: 3, sourceNode: 2 };
       }
 
-      // E4-K2: 热榜长帖「世界烂透了，真希望魔法是真的」（616s 起，检验伴侣植入/学术泥潭前置）
-      if (this.eraIdx === 3 && t >= 616 && !this.firedHighlights.has('E4-K2')) {
+      // E4-K2: 热榜长帖「世界烂透了，真希望魔法是真的」（278s 起，检验伴侣植入/学术泥潭前置）
+      if (this.eraIdx === 3 && t >= 278 && !this.firedHighlights.has('E4-K2')) {
         this.firedHighlights.add('E4-K2');
         const cf4 = this.saveStore.getEraCashflow(3);
         const legCnt = ['T0091', 'T0094', 'T0092', 'T0118'].filter(id => this.saveStore.isUnlocked(id)).length;

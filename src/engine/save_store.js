@@ -150,7 +150,7 @@
       return true;
     }
 
-    // 时代情报 8 段结算（对齐 3/3/3/2 = 660s；进入第四幕后启用专属记忆文案与分段倍率，完整通关再给额外回馈）
+    // 时代情报 8 段结算（对齐 80/80/80/60s = 300s 5 分钟；进入第四幕后启用专属记忆文案与分段倍率，完整通关再给额外回馈）
     calcEraIntel(surviveSec) {
       const segs = DATA.INTEL_SEGMENTS;
       const isAct4 = !!this.data.redFirstCleared;
