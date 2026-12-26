@@ -13,7 +13,7 @@
   const MAX_DEV_SNAPS = 720;
   // 全局基础倍速随玩家最高抵达世代渐进提升（最高E1: 0.8× / 最高E2: 0.9× / 最高E3: 1.0× / 最高E4及终幕: 1.2×）
   const BASE_SPEED_BY_FARTHEST_ERA = [0.8, 0.9, 1.0, 1.2];
-  const POPUP_BASE_DURATION_SEC = 8.0; // 1.0× 基准下的事件响应窗口 8.0 秒（随全局基础倍速同步缩放：0.8×下约 10.0s，1.2×下约 6.7s）
+  const POPUP_BASE_DURATION_SEC = 30.0; // 1.0× 基准下的事件响应窗口 30.0 秒（随全局基础倍速同步缩放：0.8×下约 37.5s，1.2×下约 25.0s）
 
   function deepClone(v) {
     return JSON.parse(JSON.stringify(v));
@@ -571,9 +571,11 @@
       return slow * this.getBaseGameSpeed() * (this.speedMult || 1.0);
     }
 
-    // 弹窗期世界流速：统一降至 30%，给新玩家充足时间读完所有选项
+    // 弹窗期世界流速随年代递增：E1 20%、E2 22.5%、E3 25%、E4 30%
     getPopupTimeScale() {
-      return 0.30;
+      const eraIdx = this.hawkes ? this.hawkes.eraIdx : 0;
+      const scales = [0.20, 0.225, 0.25, 0.30];
+      return scales[eraIdx] !== undefined ? scales[eraIdx] : 0.20;
     }
 
     togglePlayerSpeed() {
@@ -728,7 +730,7 @@
           this.ui.refreshPopupAffordability(this.activeEvent.options, this.hawkes.gold);
 
           this.popupBuzzAcc += scaledRealDt;
-          if (this.popupBuzzAcc >= 1.35 && this.popupBuzzQueue.length > 0) {
+          if (this.popupBuzzAcc >= 3.60 && this.popupBuzzQueue.length > 0) {
             this.popupBuzzAcc = 0;
             const item = this.popupBuzzQueue.shift();
             const parsed = ENG.parseLineTweet(item.raw);
