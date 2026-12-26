@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>魔法少女的终结</title>
+  <link rel="stylesheet" href="src/styles/game.css" />
+</head>
+<body>
+  <div class="stage">
+    <div id="app" data-era="E1">
+      <div class="aero-bubbles">
+        <div class="bubble b1"></div>
+        <div class="bubble b2"></div>
+        <div class="bubble b3"></div>
+        <div class="bubble b4"></div>
+      </div>
+
+      <div id="fxHeat" class="fx-heat-overlay"></div>
+      <div id="fxTaint" class="fx-taint-overlay"></div>
+      <div id="chapterFloat" class="chapter-float"></div>
+      <div id="toast" class="toast"></div>
+
+      <!-- 崩毁 / 觉醒遮罩动画 -->
+      <div id="crashOverlay" class="crash-overlay">
+        <h2 id="crashTitle" class="crash-title"></h2>
+        <p id="crashSub" class="crash-sub"></p>
+      </div>
+
+      <!-- ================= SCREEN 1: 标题界面 ================= -->
+      <section id="screen-title" class="screen active">
+        <div class="title-veil"></div>
+        <span class="title-watermark">@泛在梅露辛</span>
+        <div class="title-hero">
+          <h1 class="title-logo-cn">魔法少女的终结</h1>
+        </div>
+        <div class="title-actions">
+          <button id="btnTitleContinue" class="aero-btn">开始轮回</button>
+          <button id="btnTitleNew" class="aero-btn secondary">新的开始</button>
+          <div class="title-subrow">
+            <button id="btnTitleTech" class="title-mini-btn">工具整备</button>
+            <button id="btnTitleSettings" class="title-mini-btn">系统设置</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= GALGAME 演出前景层（覆盖在虚化的推文界面 / 升级界面前方） ================= -->
+      <div id="galStage" class="gal-stage" aria-hidden="true">
+        <div id="galScrim" class="gal-scrim"></div>
+        <div id="galCgLayer" class="gal-cg-layer">
+          <img id="galCgImg" src="" alt="" />
+        </div>
+        <div id="galFxLayer" class="gal-fx-layer">
+          <div class="gal-fx-glow"></div>
+          <div class="gal-fx-portal"></div>
+          <div class="gal-fx-glitch"></div>
+          <div class="gal-fx-whiteout"></div>
+        </div>
+        <div class="gal-top-bar">
+          <span id="galDateBadge" class="title-pill">2004年初夏</span>
+          <button id="btnGalSkip" type="button" class="title-mini-btn" style="padding:5px 12px;">跳过 ▸</button>
+        </div>
+        <!-- QB 固定悬浮在右上附近 -->
+        <div id="galQbWrap" class="gal-qb-wrap">
+          <img id="galQbImg" src="" alt="白色使魔" />
+        </div>
+        <!-- 主角固定站在画面右侧 -->
+        <div id="galProtagWrap" class="gal-protag-wrap">
+          <img id="galProtagImg" src="" alt="主角" />
+        </div>
+        <!-- 统一对话悬浮窗：位于主角腰部附近 -->
+        <div id="galDialogBox" class="gal-dialog aero-glass">
+          <div>
+            <div id="galSpeaker" class="story-speaker"></div>
+            <p id="galText" class="gal-text"></p>
+          </div>
+          <div id="galChoiceArea" style="display:none; margin-top:10px;">
+            <button id="btnGalChoice" class="aero-btn" style="width:100%;">继续</button>
+          </div>
+          <div class="story-footer" style="margin-top:8px;">
+            <span id="galProgress">1 / 1</span>
+            <span>轻触继续 ▾</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= SCREEN 3: 局内主游玩界面 ================= -->
+      <section id="screen-main" class="screen">
+        <!-- ① 顶部极简横条：仅日期、天气、设置 -->
+        <header class="top-bar">
+          <span id="uiDate" class="top-date">2004.06.01</span>
+          <div class="top-right-group">
+            <button id="btnMainSpeed" class="speed-pill" type="button" title="切换播放倍速（1× / 2×）" aria-label="切换播放倍速" aria-pressed="false">
+              <svg class="speed-icon" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5v13L12 12 3 5.5zm9.5 0v13L21.5 12l-9-6.5z"/></svg>
+              <span id="uiSpeedText">1×</span>
+            </button>
+            <div class="weather-pill">
+              <span id="uiWeatherIcon">☀</span>
+              <span id="uiWeatherText">晴朗 22℃</span>
+            </div>
+            <button id="btnMainSettings" class="icon-btn" aria-label="设置">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- ② 顶部无字全局热度条 + 16-bit 像素城市风景窗（第四幕霾滤镜仅作用于此窗） -->
+        <section class="city-embed-wrap">
+          <div class="heat-ribbon-top">
+            <div id="uiHeatFill" class="heat-fill"></div>
+          </div>
+          <div id="uiCityView" class="city-viewport">
+            <img id="cityImgSunny" src="assets/city/city_sunny.png" alt="" style="opacity:1;" />
+            <img id="cityImgRain" src="assets/city/city_rain.png" alt="" style="opacity:0;" />
+            <img id="cityImgCrisis" src="assets/city/city_crisis.png" alt="" style="opacity:0;" />
+            <div class="city-haze-veil"></div>
+            <div class="city-glass-sheen"></div>
+          </div>
+        </section>
+
+        <!-- ③ 滚动快讯条 -->
+        <div id="uiTicker" class="ticker-wrap aero-glass">
+          <span class="ticker-badge"><span class="ticker-dot"></span>快讯</span>
+          <div class="ticker-track">
+            <span id="uiTickerText" class="ticker-text"></span>
+          </div>
+        </div>
+
+        <!-- ④ 实时滚动帖子流（底部浮现、自下而上滚动；10s 弹窗期间仍可自由拖动查看） -->
+        <main id="uiFeed" class="feed-area">
+          <div id="uiFeedList" class="feed-list"></div>
+        </main>
+
+        <!-- ⑤ 底部三功能图标栏：污染度 · 金钱 · 重开 -->
+        <footer id="uiBottomDock" class="bottom-dock">
+          <button id="btnDockGem" class="dock-item" title="灵魂宝石污染度">
+            <div class="dock-icon-wrap">
+              <img id="uiSoulGem" class="dock-gem-img" src="assets/soulgem/gem_0.png" alt="灵魂宝石" />
+            </div>
+            <span id="uiTaintVal" class="dock-val">0%</span>
+          </button>
+
+          <button id="btnDockGold" class="dock-item" title="可用资金">
+            <div class="dock-icon-wrap">
+              <div class="dock-aero-circle gold">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5c0-1 1-1.5 2.5-1.5s2.5.6 2.5 1.5-1 1.5-2.5 1.5-2.5.6-2.5 1.5 1 1.5 2.5 1.5 2.5-.6 2.5-1.5"/></svg>
+              </div>
+            </div>
+            <span id="uiGoldVal" class="dock-val gold-txt">60 G</span>
+          </button>
+
+          <button id="btnDockReopen" class="dock-item" title="主动回溯">
+            <div class="dock-icon-wrap">
+              <div class="dock-aero-circle rewind">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              </div>
+            </div>
+            <span id="uiReopenLabel" class="dock-val sub">重开</span>
+          </button>
+        </footer>
+
+        <!-- 上方非阻挡 10 秒突发事件弹窗 -->
+        <div id="eventModalTop" class="event-overlay-top">
+          <div class="event-sheet">
+            <div class="event-timer-row">
+              <div class="event-timer-track"><div id="evtTimerFill" class="event-timer-fill"></div></div>
+              <span id="evtTimerText" class="event-timer-num">6.7s</span>
+            </div>
+            <div class="event-header">
+              <img id="evtThumb" class="event-thumb" src="assets/thumbs/thumb_dashcam.jpg" alt="" />
+              <div style="min-width:0;">
+                <h3 id="evtTitle" class="event-title"></h3>
+                <p id="evtDesc" class="event-desc"></p>
+              </div>
+            </div>
+            <div id="evtOptList" class="opt-list"></div>
+            <button id="btnEvtIgnore" class="opt-ignore">什么都不做</button>
+          </div>
+        </div>
+
+        <!-- 终幕上方非阻挡悬浮演出气泡（下方推文流仍可自由上下滚动） -->
+        <div id="epilogueBubbleTop" class="epilogue-overlay-top">
+          <div id="epilogueBubbleCard" class="epilogue-bubble-card aero-glass">
+            <div class="cb-head">
+              <span id="epBadge" class="title-pill" style="font-size:10.5px; padding:3px 10px;">✦ 终幕：风起于青萍之末</span>
+            </div>
+            <p id="epText" class="ep-text"></p>
+            <div id="epChoiceArea" class="ep-choice-area" style="display:none;">
+              <button id="btnEpChoice" class="aero-btn ep-fin-btn">~Fin~</button>
+            </div>
+            <div class="story-footer" style="margin-top:8px;">
+              <span id="epProgress">1 / 1</span>
+              <span>轻触气泡继续 ▾</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= SCREEN 4: 周目结算与回溯 ================= -->
+      <section id="screen-settlement" class="screen">
+        <div class="settle-banner aero-glass">
+          <img id="settleGemImg" class="settle-gem" src="assets/soulgem/gem_100.png" alt="" />
+          <h2 id="settleTitle" class="settle-title">时间再次回溯</h2>
+          <p id="settleSub" class="settle-sub"></p>
+        </div>
+
+        <div class="settle-card aero-glass">
+          <div class="sec-head">
+            <span>带回的未来情报</span>
+            <span id="settleIntelVal" style="color:#0284c7; font-size:14.5px;">+6</span>
+          </div>
+          <p id="settleMemoryQuote" class="memory-quote"></p>
+        </div>
+
+        <div class="settle-card settle-intel-log aero-glass">
+          <div class="sec-head"><span>回溯前的情报</span></div>
+          <div id="settleSnapshots" class="settle-snap-scroll"></div>
+        </div>
+
+        <div style="flex-shrink:0;">
+          <button id="btnSettleTech" class="aero-btn" style="width:100%;">前往整备与升级 ▸</button>
+        </div>
+      </section>
+
+      <!-- ================= SCREEN 5: 竖屏 71 项红蓝科技树 ================= -->
+      <section id="screen-tech" class="screen">
+        <div class="tech-top">
+          <div class="tech-top-left">
+            <button id="btnTechBack" class="icon-btn" aria-label="返回标题">‹</button>
+            <div class="intel-balance" title="未来情报">◈ <span id="techIntelBal">6</span></div>
+            <button id="btnTechCapital" class="capital-balance" title="查看各时代自动资金成长">🪙 <span id="techCapitalLvl">资金 Lv.0</span></button>
+          </div>
+          <button id="btnTechStart" class="aero-btn btn-sm">开始新轮回 ▸</button>
+        </div>
+
+        <!-- 首次失败引导悬浮窗（绝对定位，不占用高度，绝不引起科技树上下跳变） -->
+        <div id="techGuideBanner" class="tech-guide-banner" role="status">
+          <button id="btnDismissTechGuide" type="button" class="tech-guide-close" aria-label="关闭提示">✕</button>
+          <span id="techGuideText">你还记得一些未来的情报。点击第一排任意 🔒 ，解锁第一项手段。</span>
+        </div>
+
+        <!-- 红蓝阶段切换（蓝线仅在第四幕解锁后显示） -->
+        <div id="techModeTabs" class="tech-mode-tabs" style="display:none;">
+          <button id="btnTechTabRed" class="tech-mode-btn active">舆论干预工具</button>
+          <button id="btnTechTabBlue" class="tech-mode-btn blue-tab">长远建制</button>
+        </div>
+
+        <div id="techColHeaders" class="tech-col-headers cols-5"></div>
+        <div id="techScrollV" class="tech-scroll-v"></div>
+        <div id="techDetailBar" class="tech-detail-bar aero-glass"></div>
+      </section>
+
+      <!-- ================= 二级抽屉 ================= -->
+      <div id="drawerMask" class="drawer-mask">
+        <div id="drawerContent" class="drawer-panel"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 数据层（文案数据由 scripts/sync_data.js 从 文字工作台.html 同步生成） -->
+  <script src="src/data/tech_catalog.js"></script>
+  <script src="src/data/narrative_events.js"></script>
+  <script src="src/data/narrative_actions.js"></script>
+  <script src="src/data/narrative_eco.js"></script>
+  <script src="src/data/narrative_scripts.js"></script>
+  <script src="src/data/audio_banks.js"></script>
+
+  <!-- 游戏引擎层 -->
+  <script src="src/engine/audio_engine.js"></script>
+  <script src="src/engine/save_store.js"></script>
+  <script src="src/engine/hawkes_engine.js"></script>
+  <script src="src/engine/narrative_director.js"></script>
+  <script src="src/engine/cutscene_choreo.js"></script>
+  <script src="src/engine/game_controller.js"></script>
+
+  <!-- 纯玩家表现层 -->
+  <script src="src/ui/ui_renderer.js"></script>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      const ui = new window.MG_UI.UIRenderer();
+      const ctrl = new window.MG_ENGINE.GameController(ui);
+      ctrl.init();
+    });
+  </script>
+</body>
+</html>
