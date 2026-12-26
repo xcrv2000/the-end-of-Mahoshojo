@@ -964,22 +964,70 @@ html, body {
 
 .opt-list { display: flex; flex-direction: column; gap: 5px; }
 .opt-btn {
+  --opt-accent: rgba(14, 165, 233, 0.55);
+  --opt-tint: rgba(14, 165, 233, 0.14);
+  --opt-tint-soft: rgba(14, 165, 233, 0.05);
+  --opt-glow: rgba(14, 165, 233, 0.22);
   width: 100%; text-align: left; cursor: pointer;
-  padding: 7px 10px; border-radius: 12px;
+  padding: 7px 10px 7px 11px; border-radius: 12px;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(235,248,255,0.88) 100%);
+  background:
+    linear-gradient(90deg, var(--opt-tint) 0%, var(--opt-tint-soft) 18%, rgba(255,255,255,0) 40%),
+    linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(235,248,255,0.88) 100%);
   border: 1px solid rgba(186, 230, 253, 0.92);
-  box-shadow: 0 2px 6px rgba(14, 116, 144, 0.08);
+  border-left: 3.5px solid var(--opt-accent);
+  box-shadow: inset 8px 0 14px -8px var(--opt-glow), 0 2px 6px rgba(14, 116, 144, 0.08);
   transition: transform 0.1s, opacity 0.15s;
+}
+.opt-btn.br-A {
+  --opt-accent: #ef4444;
+  --opt-tint: rgba(239, 68, 68, 0.18);
+  --opt-tint-soft: rgba(239, 68, 68, 0.06);
+  --opt-glow: rgba(239, 68, 68, 0.34);
+}
+.opt-btn.br-B {
+  --opt-accent: #f59e0b;
+  --opt-tint: rgba(245, 158, 11, 0.19);
+  --opt-tint-soft: rgba(245, 158, 11, 0.06);
+  --opt-glow: rgba(245, 158, 11, 0.34);
+}
+.opt-btn.br-C {
+  --opt-accent: #0ea5e9;
+  --opt-tint: rgba(14, 165, 233, 0.18);
+  --opt-tint-soft: rgba(14, 165, 233, 0.06);
+  --opt-glow: rgba(14, 165, 233, 0.32);
+}
+.opt-btn.br-D {
+  --opt-accent: #ec4899;
+  --opt-tint: rgba(236, 72, 153, 0.18);
+  --opt-tint-soft: rgba(236, 72, 153, 0.06);
+  --opt-glow: rgba(236, 72, 153, 0.34);
+}
+.opt-btn.br-E {
+  --opt-accent: #8b5cf6;
+  --opt-tint: rgba(139, 92, 246, 0.18);
+  --opt-tint-soft: rgba(139, 92, 246, 0.06);
+  --opt-glow: rgba(139, 92, 246, 0.32);
 }
 .opt-btn:active:not(:disabled) { transform: scale(0.985); }
 .opt-btn.magic-opt {
-  background: linear-gradient(180deg, rgba(253, 242, 248, 0.96) 0%, rgba(243, 232, 255, 0.9) 100%);
+  --opt-accent: #c026d3;
+  --opt-tint: rgba(192, 38, 211, 0.18);
+  --opt-tint-soft: rgba(192, 38, 211, 0.06);
+  --opt-glow: rgba(192, 38, 211, 0.32);
+  background:
+    linear-gradient(90deg, var(--opt-tint) 0%, var(--opt-tint-soft) 18%, rgba(255,255,255,0) 42%),
+    linear-gradient(180deg, rgba(253, 242, 248, 0.96) 0%, rgba(243, 232, 255, 0.9) 100%);
   border-color: rgba(232, 121, 249, 0.55);
+  border-left: 3.5px solid var(--opt-accent);
 }
 .opt-btn.is-locked {
-  background: rgba(241, 245, 249, 0.85);
+  background:
+    linear-gradient(90deg, var(--opt-tint-soft) 0%, rgba(241, 245, 249, 0) 28%),
+    rgba(241, 245, 249, 0.85);
   border-style: dashed; border-color: rgba(148, 163, 184, 0.55);
+  border-left-style: solid; border-left-width: 3px; border-left-color: var(--opt-accent);
+  box-shadow: none;
   opacity: 0.65; cursor: not-allowed;
 }
 .opt-btn.cant-afford { opacity: 0.52; }

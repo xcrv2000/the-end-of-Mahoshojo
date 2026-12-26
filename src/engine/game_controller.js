@@ -11,7 +11,9 @@
   const ENG = root.MG_ENGINE;
   const IS_DEV_EMBED = (root.parent !== root) && String(root.location && root.location.search || '').includes('dev_embed=1');
   const MAX_DEV_SNAPS = 720;
-  const BASE_GAME_SPEED = 1.5; // 全局 1.5× 基础倍速：同步加速推文刷新、弹窗决策倒计时、世代推进与滚动快讯
+  // 全局基础倍速随玩家最高抵达世代渐进提升（最高E1: 0.8× / 最高E2: 0.9× / 最高E3: 1.0× / 最高E4及终幕: 1.2×）
+  const BASE_SPEED_BY_FARTHEST_ERA = [0.8, 0.9, 1.0, 1.2];
+  const POPUP_BASE_DURATION_SEC = 8.0; // 1.0× 基准下的事件响应窗口 8.0 秒（随全局基础倍速同步缩放：0.8×下约 10.0s，1.2×下约 6.7s）
 
   function deepClone(v) {
     return JSON.parse(JSON.stringify(v));
@@ -558,18 +560,20 @@
       return `${y}.${m}.${d}`;
     }
 
+    getBaseGameSpeed() {
+      const f = Math.max(0, Math.min(3, (this.saveStore && this.saveStore.data && this.saveStore.data.farthestEraReached) || 0));
+      return BASE_SPEED_BY_FARTHEST_ERA[f] || 1.0;
+    }
+
     getTickerPlaybackRate() {
       if (!this.running || this.paused) return 0;
       const slow = this.activeEvent ? this.getPopupTimeScale() : 1.0;
-      return slow * BASE_GAME_SPEED * (this.speedMult || 1.0);
+      return slow * this.getBaseGameSpeed() * (this.speedMult || 1.0);
     }
 
-    // 弹窗期世界流速：E1/E2 降至 48% 鼓励读懂选对；E3 为 60%；E4 前 30 秒 50% 缓冲，之后 56%
+    // 弹窗期世界流速：统一降至 30%，给新玩家充足时间读完所有选项
     getPopupTimeScale() {
-      if (!this.hawkes) return 0.48;
-      if (this.hawkes.eraIdx <= 1) return 0.48;
-      if (this.hawkes.eraIdx === 3) return this.hawkes.time < 570 ? 0.50 : 0.56;
-      return 0.60;
+      return 0.30;
     }
 
     togglePlayerSpeed() {
@@ -708,13 +712,14 @@
       }
 
       if (!this.paused && !this.closingBlueMode) {
-        const scaledRealDt = rawDt * BASE_GAME_SPEED * this.speedMult;
+        const baseSpeed = this.getBaseGameSpeed();
+        const scaledRealDt = rawDt * baseSpeed * this.speedMult;
 
-        // 1. 弹窗倒计时与混播队列（按全局 1.5× 基础倍速流逝，不受弹窗 60% 世界减速影响）
+        // 1. 弹窗倒计时与混播队列（基准 8.0 秒，随全局基础倍速缩放，不受弹窗 30% 世界减速影响）
         if (this.activeEvent) {
           this.popupRemain = Math.max(0, this.popupRemain - scaledRealDt);
-          const dispRemain = this.popupRemain / BASE_GAME_SPEED;
-          this.ui.updatePopupTimer(dispRemain, 10.0 / BASE_GAME_SPEED);
+          const dispRemain = this.popupRemain / baseSpeed;
+          this.ui.updatePopupTimer(dispRemain, POPUP_BASE_DURATION_SEC / baseSpeed);
           const ceilSec = Math.ceil(dispRemain);
           if (dispRemain > 0 && dispRemain <= 3.0 && ceilSec !== this.lastPopupTickSec) {
             this.lastPopupTickSec = ceilSec;
@@ -723,7 +728,7 @@
           this.ui.refreshPopupAffordability(this.activeEvent.options, this.hawkes.gold);
 
           this.popupBuzzAcc += scaledRealDt;
-          if (this.popupBuzzAcc >= 1.55 && this.popupBuzzQueue.length > 0) {
+          if (this.popupBuzzAcc >= 1.35 && this.popupBuzzQueue.length > 0) {
             this.popupBuzzAcc = 0;
             const item = this.popupBuzzQueue.shift();
             const parsed = ENG.parseLineTweet(item.raw);
@@ -859,7 +864,7 @@
       }
 
       this.activeEvent = payload;
-      this.popupRemain = 10.0;
+      this.popupRemain = POPUP_BASE_DURATION_SEC;
       this.lastPopupTickSec = -1;
       this.popupBuzzAcc = 0.6;
       this.popupBuzzQueue = this.director.buildPopupBuzzQueue(payload);
@@ -876,7 +881,8 @@
         this.lastEventLeadIndex = this.feedPosts.length;
       }
 
-      this.ui.openEventPopup(payload, this.hawkes.gold, IS_DEV_EMBED && this.devPeek, 10.0 / BASE_GAME_SPEED);
+      const baseSpeed = this.getBaseGameSpeed();
+      this.ui.openEventPopup(payload, this.hawkes.gold, IS_DEV_EMBED && this.devPeek, POPUP_BASE_DURATION_SEC / baseSpeed);
       if (IS_DEV_EMBED) {
         this.recordDevLog(`⚡ [触发 ${payload.id}] ${payload.proto}@N${(payload.targetNode ?? 0) + 1} · ${payload.title.slice(0, 20)}`);
         this.captureDevSnapshot(`触发 ${payload.id}`);
@@ -1474,8 +1480,9 @@
       this.ui.replaceFeedPosts(this.feedPosts);
       this.setTicker(snap.ui.tickerText, snap.ui.tickerAlert);
       if (this.activeEvent) {
-        this.ui.openEventPopup(this.activeEvent, this.hawkes.gold, this.devPeek, 10.0 / BASE_GAME_SPEED);
-        this.ui.updatePopupTimer(this.popupRemain / BASE_GAME_SPEED, 10.0 / BASE_GAME_SPEED);
+        const baseSpeed = this.getBaseGameSpeed();
+        this.ui.openEventPopup(this.activeEvent, this.hawkes.gold, this.devPeek, POPUP_BASE_DURATION_SEC / baseSpeed);
+        this.ui.updatePopupTimer(this.popupRemain / baseSpeed, POPUP_BASE_DURATION_SEC / baseSpeed);
       } else {
         this.ui.closeEventPopup();
       }
@@ -1527,8 +1534,9 @@
           if (!this.running) break;
           // 弹窗期间也按 0.5s 推倒计时并按 0.3x 推数学
           if (this.activeEvent) {
+            const baseSpeed = this.getBaseGameSpeed();
             this.popupRemain = Math.max(0, this.popupRemain - ENG.STEP_DT);
-            this.ui.updatePopupTimer(this.popupRemain / BASE_GAME_SPEED, 10.0 / BASE_GAME_SPEED);
+            this.ui.updatePopupTimer(this.popupRemain / baseSpeed, POPUP_BASE_DURATION_SEC / baseSpeed);
             if (this.popupRemain <= 0) { this.handleEventIgnore(true); continue; }
           }
           const simDt = this.activeEvent ? ENG.STEP_DT * this.getPopupTimeScale() : ENG.STEP_DT;
@@ -1676,8 +1684,9 @@
       if (cmd === 'toggle_peek') {
         this.devPeek = !!payload.on;
         if (this.activeEvent) {
-          this.ui.openEventPopup(this.activeEvent, this.hawkes.gold, this.devPeek, 10.0 / BASE_GAME_SPEED);
-          this.ui.updatePopupTimer(this.popupRemain / BASE_GAME_SPEED, 10.0 / BASE_GAME_SPEED);
+          const baseSpeed = this.getBaseGameSpeed();
+          this.ui.openEventPopup(this.activeEvent, this.hawkes.gold, this.devPeek, POPUP_BASE_DURATION_SEC / baseSpeed);
+          this.ui.updatePopupTimer(this.popupRemain / baseSpeed, POPUP_BASE_DURATION_SEC / baseSpeed);
         }
         this.broadcastDevState();
         return;
@@ -1708,7 +1717,7 @@
             running: this.running,
             paused: this.paused,
             speedMult: this.speedMult,
-            baseSpeed: BASE_GAME_SPEED,
+            baseSpeed: this.getBaseGameSpeed(),
             devPeek: this.devPeek,
             snapCursor: this.devSnapCursor,
             snapCount: this.devSnapshots.length,

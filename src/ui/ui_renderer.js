@@ -711,7 +711,7 @@
     }
 
     // ==================== 上方非阻挡突发事件弹窗 ====================
-    openEventPopup(payload, currentGold, showDevPeek = false, maxDisplaySec = 10.0) {
+    openEventPopup(payload, currentGold, showDevPeek = false, maxDisplaySec = 8.0) {
       this.$('evtThumb').src = payload.thumb || 'assets/thumbs/thumb_dashcam.jpg';
       this.$('evtTitle').textContent = payload.title;
       this.$('evtDesc').textContent = payload.desc;
@@ -723,7 +723,10 @@
       for (const opt of payload.options) {
         const btn = document.createElement('button');
         const isMagic = opt.slot === 'M';
-        btn.className = 'opt-btn' + (isMagic ? ' magic-opt' : '') + (opt.locked ? ' is-locked' : '');
+        const techMeta = (!isMagic && opt.techId) ? DATA.TECH_BY_ID[opt.techId] : null;
+        const branchCode = isMagic ? '' : (techMeta ? techMeta.branch : opt.slot);
+        const branchCls = branchCode ? ` br-${branchCode}` : '';
+        btn.className = 'opt-btn' + branchCls + (isMagic ? ' magic-opt' : '') + (opt.locked ? ' is-locked' : '');
         btn.dataset.slot = opt.slot;
         btn.disabled = !!opt.locked;
 
@@ -738,10 +741,9 @@
           costHTML = `<span class="opt-cost">-${opt.costG} G</span>`;
         }
 
-        // 已解锁操作末尾方括号显示技术名称；未解锁仅显示 🔒 编号
-        const techMeta = (!isMagic && opt.techId) ? DATA.TECH_BY_ID[opt.techId] : null;
-        const suffixTag = (!opt.locked && !isMagic && techMeta) ? ` [${techMeta.name}]` : '';
-        btn.innerHTML = `<span class="opt-title">${esc(opt.label + suffixTag)}</span>${costHTML}`;
+        // 已解锁操作开头方括号显示技术名称；未解锁仅显示 🔒 编号
+        const prefixTag = (!opt.locked && !isMagic && techMeta) ? `[${techMeta.name}] ` : '';
+        btn.innerHTML = `<span class="opt-title">${esc(prefixTag + opt.label)}</span>${costHTML}`;
         btn.addEventListener('click', () => this.ctrl.handleEventOptionClick(opt.slot));
         list.appendChild(btn);
       }
@@ -760,8 +762,8 @@
       }
     }
 
-    updatePopupTimer(remainSec, maxSec = 10.0) {
-      const denom = Math.max(0.1, Number(maxSec) || 10.0);
+    updatePopupTimer(remainSec, maxSec = 8.0) {
+      const denom = Math.max(0.1, Number(maxSec) || 8.0);
       const pct = Math.max(0, Math.min(100, (remainSec / denom) * 100));
       this.$('evtTimerFill').style.width = pct.toFixed(1) + '%';
       this.$('evtTimerText').textContent = Math.max(0, remainSec).toFixed(1) + 's';
