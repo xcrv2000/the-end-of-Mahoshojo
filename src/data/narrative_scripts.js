@@ -1,4 +1,4 @@
-/* 自动生成文件 — 请勿手工改写；如需更新文案请编辑 文字工作台.html 后运行 node scripts/sync_data.js */
+/* 主数据源 — 直接维护本文件；文字工作台.html 已不再作为数据源，仅作查阅 */
 /* 16 段演出脚本 + 章节名 + 界面引导与系统文案 + 终章蓝线文案覆盖 */
 (function (root) {
   root.MG_DATA = root.MG_DATA || {};

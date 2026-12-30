@@ -660,30 +660,85 @@
       const area = this.$('uiFeed');
       const nearBottom = (area.scrollHeight - area.scrollTop - area.clientHeight) < 130;
 
+      if (post && post.isDivider) {
+        const divHtml = `<div class="feed-action-divider"><span>${esc(post.label || '')}</span></div>`;
+        list.insertAdjacentHTML('beforeend', divHtml);
+        while (list.children.length > MAX_FEED_NODES) {
+          list.removeChild(list.firstElementChild);
+        }
+        const autoScroll = this.ctrl.saveStore.data.settings.autoScroll !== false;
+        if (autoScroll && (nearBottom || !smooth)) {
+          requestAnimationFrame(() => {
+            area.scrollTo({ top: area.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+          });
+        }
+        return;
+      }
+
+      const verifyHtml = post.verifyType === 'gold'
+        ? '<span class="avatar-verify is-gold-v">V</span>'
+        : (post.verify || post.verifyType === 'blue' ? '<span class="avatar-verify">✓</span>' : '');
+      const badgeHtml = post.ai
+        ? '<span class="post-ai-chip">✦ AI</span>'
+        : (post.badge
+          ? `<span class="era-badge ${esc(post.badge.cls)}">${post.badge.dot ? '<span class="sig-dot"></span>' : ''}${esc(post.badge.text)}</span>`
+          : '');
+      const timeStr = (post.time || '刚刚') + (post.locTag ? ` · ${post.locTag}` : '');
+      const tailHtml = post.tail
+        ? `<span class="meta-tail${post.tail.isAiNote ? ' is-e4-ai-note' : ''}">${esc(post.tail.text)}</span>`
+        : '';
+
       const html = `
         <article class="post-card aero-glass ${post.magic ? 'is-magic-hint' : ''}">
           <div class="post-avatar-box">
             <img class="post-avatar" src="${esc(post.av)}" alt="" />
-            ${post.verify ? '<span class="avatar-verify">✓</span>' : ''}
+            ${verifyHtml}
           </div>
           <div class="post-body">
             <div class="post-head">
               <div class="post-author-row">
                 <span class="post-name">${esc(post.name)}</span>
-                ${post.ai ? '<span class="post-ai-chip">AI</span>' : ''}
+                ${badgeHtml}
               </div>
-              <span class="post-time">${esc(post.time || '刚刚')}</span>
+              <span class="post-time">${esc(timeStr)}</span>
             </div>
             <p class="post-text">${esc(post.text)}</p>
             <div class="post-meta-row">
-              <span>💬 ${esc(post.c)}</span>
-              <span>↻ ${esc(post.r)}</span>
-              <span>♡ ${esc(post.l)}</span>
+              <span class="meta-item meta-comment">💬 <span class="meta-num">${esc(post.c)}</span></span>
+              <span class="meta-item meta-rt">↻ <span class="meta-num">${esc(post.r)}</span></span>
+              <span class="meta-item meta-like">♡ <span class="meta-num">${esc(post.l)}</span></span>
+              ${tailHtml}
             </div>
           </div>
         </article>`;
 
       list.insertAdjacentHTML('beforeend', html);
+      const cardEl = list.lastElementChild;
+
+      // 克制的权重脉冲动画：仅在后台事态激烈变化（pulse 标记存在）且实时插入时触发单次轻脉冲
+      if (smooth && cardEl && post.pulse) {
+        const triggerPulse = (selector, cls, nextVal, delayMs) => {
+          setTimeout(() => {
+            if (!cardEl.isConnected) return;
+            const el = cardEl.querySelector(selector);
+            if (!el) return;
+            const numEl = el.querySelector('.meta-num');
+            if (numEl && nextVal !== undefined && nextVal !== null) {
+              numEl.textContent = String(nextVal);
+            }
+            el.classList.remove(cls);
+            void el.offsetWidth;
+            el.classList.add(cls);
+          }, delayMs);
+        };
+        if (post.pulse === 'rt' || post.pulse === 'both') {
+          triggerPulse('.meta-rt', 'is-pulse-blue', post.r2, 420);
+        }
+        if (post.pulse === 'like' || post.pulse === 'both') {
+          triggerPulse('.meta-like', 'is-pulse-red', post.l2, post.pulse === 'both' ? 620 : 420);
+        }
+      }
+
       while (list.children.length > MAX_FEED_NODES) {
         list.removeChild(list.firstElementChild);
       }
@@ -762,7 +817,7 @@
           this.updatePopupAutoPilot({
             mode: 'countdown',
             techName: autoPilotMeta.techName,
-            remainSec: autoPilotMeta.delaySec || 10.0
+            remainSec: autoPilotMeta.delaySec || 3.0
           });
         }
       } else {
@@ -849,6 +904,16 @@
       this.clearRunVisualFilters();
       this.$('settleGemImg').src = vm.gem;
       this.$('settleTitle').textContent = vm.title;
+      const consEl = this.$('settleConsequence');
+      if (consEl) {
+        if (vm.consequence) {
+          consEl.textContent = vm.consequence;
+          consEl.style.display = '';
+        } else {
+          consEl.textContent = '';
+          consEl.style.display = 'none';
+        }
+      }
       this.$('settleSub').textContent = vm.sub;
       this.$('settleIntelVal').textContent = `+${vm.intelGained}`;
       this.$('settleMemoryQuote').textContent = vm.hintBlue
@@ -857,12 +922,17 @@
 
       const snapBox = this.$('settleSnapshots');
       if (vm.snapshots && vm.snapshots.length) {
-        snapBox.innerHTML = vm.snapshots.map(p => `
-          <div class="snap-mini">
-            <img src="${esc(p.av)}" alt="" />
-            <div><strong>${esc(p.name)}</strong>：${esc(p.text)}</div>
-          </div>
-        `).join('');
+        snapBox.innerHTML = vm.snapshots.map(p => {
+          if (p && p.isDivider) {
+            return `<div class="snap-divider"><span>${esc(p.label || '')}</span></div>`;
+          }
+          return `
+            <div class="snap-mini">
+              <img src="${esc(p.av)}" alt="" />
+              <div><strong>${esc(p.name)}</strong>：${esc(p.text)}</div>
+            </div>
+          `;
+        }).join('');
       } else {
         snapBox.innerHTML = `<p class="memory-quote">${esc(uiCopy('settle_empty_snap', '屏幕熄灭前，夜风安静地拂过整座城市。'))}</p>`;
       }

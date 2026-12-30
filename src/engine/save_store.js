@@ -16,6 +16,7 @@
       blueSphereLv: [0, 0, 0, 0, 0], // 终章五大舆论场定向深耕等级（对应 N1~N5）
       unlockedTechs: [],
       disabledTechs: [],
+      recentRegularEventIds: [], // 跨周目常规事件防重记忆（滑动窗口，降低多周目前两时代重复感）
       bestSurviveSec: 0,
       // 幕次与一次性过场状态标记
       highestAct: 0, // 0:序幕, 1:第一幕, 2:第二幕, 3:第三幕, 4:第四幕, 5:终幕
@@ -68,6 +69,9 @@
         if (!Array.isArray(merged.blueSphereLv) || merged.blueSphereLv.length !== 5) {
           merged.blueSphereLv = [0, 0, 0, 0, 0];
         }
+        if (!Array.isArray(merged.recentRegularEventIds)) {
+          merged.recentRegularEventIds = [];
+        }
         return merged;
       } catch (e) {
         return createFreshSave();
@@ -91,6 +95,23 @@
 
     hasProgress() {
       return this.data.runCount > 0 || this.data.unlockedTechs.length > 0;
+    }
+
+    getRecentRegularEventIds() {
+      return Array.isArray(this.data.recentRegularEventIds) ? this.data.recentRegularEventIds : [];
+    }
+
+    recordRegularEventId(eventId, maxKeep = 28) {
+      if (!eventId) return;
+      if (!Array.isArray(this.data.recentRegularEventIds)) {
+        this.data.recentRegularEventIds = [];
+      }
+      const list = this.data.recentRegularEventIds;
+      const oldIdx = list.indexOf(eventId);
+      if (oldIdx >= 0) list.splice(oldIdx, 1);
+      list.push(eventId);
+      while (list.length > maxKeep) list.shift();
+      this.save();
     }
 
     isUnlocked(techId) {
@@ -150,12 +171,20 @@
       return true;
     }
 
-    // 时代情报 8 段结算（对齐 80/80/80/60s = 300s 5 分钟；进入第四幕后启用专属记忆文案与分段倍率，完整通关再给额外回馈）
+    // 按历史最远抵达时代返回每周目情报倍率（E1:1.0 / E2:1.1 / E3:1.2 / E4及以上:1.5）
+    getFarthestEraIntelMult() {
+      const table = DATA.FARTHEST_ERA_INTEL_MULTS || [1.0, 1.1, 1.2, 1.5];
+      const idx = Math.max(0, Math.min(table.length - 1, this.data.farthestEraReached || 0));
+      return table[idx] || 1.0;
+    }
+
+    // 时代情报 8 段结算（对齐 80/80/80/60s = 300s 5 分钟；乘以最远时代倍率；进入第四幕后启用同步折算的分段倍率，维持终章节奏）
     calcEraIntel(surviveSec) {
       const segs = DATA.INTEL_SEGMENTS;
       const isAct4 = !!this.data.redFirstCleared;
       const act4Flavors = (isAct4 && Array.isArray(DATA.ACT4_INTEL_SEGMENTS)) ? DATA.ACT4_INTEL_SEGMENTS : null;
       const mults = (isAct4 && DATA.ACT4_INTEL_MULTS) ? DATA.ACT4_INTEL_MULTS : null;
+      const eraMult = this.getFarthestEraIntelMult();
       let total = 0;
       let lastFlavor = (act4Flavors && act4Flavors[0]) ? act4Flavors[0].flavor : segs[0].flavor;
       for (let k = 0; k < segs.length; k++) {
@@ -163,7 +192,7 @@
         const segFlavor = (act4Flavors && act4Flavors[k]) ? act4Flavors[k].flavor : seg.flavor;
         const dur = seg.end - seg.start;
         const m = mults ? (mults[k] || 1) : 1;
-        const segGain = Math.round(seg.gain * m);
+        const segGain = Math.round(seg.gain * m * eraMult);
         if (surviveSec >= seg.end) {
           total += segGain;
           lastFlavor = segFlavor;
@@ -293,10 +322,16 @@
       return this.isEnabled('C00080');
     }
 
+    // 是否已解锁除「舆论场定向深耕」外的全部 15 项蓝线固定建制
+    hasAllFixedBlueTechs() {
+      const fixedBlue = DATA.TECHS.filter(t => DATA.IS_BLUE(t.branch));
+      return fixedBlue.length > 0 && fixedBlue.every(t => this.isUnlocked(t.id));
+    }
+
     awardRunIntel(surviveSec, isFirstRunFail, opts = {}) {
       const res = this.calcEraIntel(surviveSec);
-      // 首次通关进入终幕：给予正常通关 2 倍情报（332 × 2 = 664），作为切换观察视角的平滑起步
-      let gained = opts.isFirstAct4Clear ? (res.total * 2) : res.total;
+      // 首次通关进入终幕：维持 ~664 点平滑起步（因最远时代 E4 已自带 1.5× 倍率，此处按 4/3 补齐至原 2× 基准）
+      let gained = opts.isFirstAct4Clear ? Math.round(res.total * (4 / 3)) : res.total;
       if (isFirstRunFail && this.data.intelBalance + gained < 9) {
         gained = Math.max(gained, 9 - this.data.intelBalance);
       }

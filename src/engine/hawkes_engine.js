@@ -66,6 +66,7 @@
       this.satTimer = Array(N).fill(0);
       this.eventCD = Array.from({ length: N }, () => ({ M1: 0, M2: 0, M3: 0, M4: 0, M5: 0, M6: 0 }));
       this.globalPopupCD = 7.5; // 开局先看 5 秒真实时间（1.5× 基础倍速下对应 7.5s 仿真时间）日常信息流再出第一件突发事
+      this.postPopupGrace = 0;  // 弹窗关闭后的最小反馈阅读保护窗（不拖慢世界时间流）
 
       this.autoSparkTimer = 8.0; // 首波 N1 校园目击火花在约 5.3 秒真实时间后触发
       this.sparkCount = 0;
@@ -423,6 +424,7 @@
       }
 
       if (this.globalPopupCD > 0) this.globalPopupCD = Math.max(0, this.globalPopupCD - dt);
+      if (this.postPopupGrace > 0) this.postPopupGrace = Math.max(0, this.postPopupGrace - dt);
 
       // 泊松自激脉冲触发
       for (let i = 0; i < N; i++) {
@@ -534,7 +536,7 @@
         this.interventionsCount === 0 &&
         this.time >= (DATA.RUN_DURATION_SEC - 8)
       );
-      if (allowPopupTrigger && !epilogueQuiet) {
+      if (allowPopupTrigger && !epilogueQuiet && this.postPopupGrace <= 0) {
         const hlPending = this.hasDueHighlight();
         if (hlPending) {
           // 若当前时代已有到期高光事件，最多给 2.0s 喘息间隔即强制弹出，绝不让普通事件抢占或超时跳过
@@ -611,7 +613,7 @@
         return { highlightId: 'E2-K1', proto: 'M1', targetNode: 3, sourceNode: 2 };
       }
 
-      // E2-K2: 知名学者万字长微博（136s 起）
+      // E2-K2: 知名学者万字长浪博（136s 起）
       if (this.eraIdx === 1 && t >= 136 && !this.firedHighlights.has('E2-K2')) {
         this.firedHighlights.add('E2-K2');
         const scale = (this.tags.bluePrebunk ? 0.60 : 1.0) * this.getSphereShockDamp(4);
@@ -809,6 +811,9 @@
       const preEdge = [...this.edgeDamp];
       const preSelf = [...this.selfDamp];
       const preBeta = [...this.nodeBetaBoost];
+      const preHeat = this.heat;
+      const preN2 = this.R[1][1];
+      const hadKernelReady = !!this.tags.kernelReady;
 
       const preset = DATA.ERA_PRESETS[this.eraIdx];
       const cf = this.saveStore.getEraCashflow(this.eraIdx);
@@ -1451,12 +1456,14 @@
       }
 
       // 事件原型与受众圈层对症校验：拉开「看懂选对」与「盲点错配」的收益落差
+      let matchTier = 'neutral';
       if (eventProto) {
         const nodeCode = `N${i + 1}`;
         const evMatch = (t.events || []).includes(eventProto);
         const ndMatch = (t.nodes || []).includes(nodeCode);
         const isStrongMatch = evMatch && ndMatch;
         const isPartialMatch = evMatch || ndMatch;
+        matchTier = isStrongMatch ? 'strong' : (isPartialMatch ? 'partial' : 'misfire');
 
         if (!isPartialMatch) {
           // 严重不对症（事件原型与目标受众圈层均不匹配）：压制效力打折且未按住的火势持续外溢；跨时代高维技术容错更宽
@@ -1519,7 +1526,54 @@
       }
 
       this.computeActivation();
-      return { ok: true, method: t.branch, techId: t.id, costG: cost, addTaint: 0 };
+
+      // 汇总本次操作的内部结果摘要（仅用于驱动混沌推文池与克制动画，绝不向玩家暴露标签或数值）
+      const synergies = [];
+      if (t.id === 'T0023' && hadKernelReady) synergies.push('kernel_reframe');
+      if (['T0023', 'AI-01', 'AI-02'].includes(t.id) && (this.tags.videoCollapse || this.tags.visualDesens)) synergies.push('visual_reframe');
+      if (['T0135', 'T0075', 'AI-03'].includes(t.id) && (this.tags.fakeExperts || this.tags.academicMud)) synergies.push('expert_authority');
+      if (['AI-02', 'AI-05'].includes(t.id) && this.tags.aiCompanion) synergies.push('companion_ai');
+      if (t.id === 'T0121' && (this.appliedPermOps.has('T0039') || this.tags.cooptedSource)) synergies.push('bait_algo');
+      if (t.id === 'T0122' && (this.appliedPermOps.has('T0022') || activeIds.has('T0092'))) synergies.push('conspiracy_divert');
+      if ((t.branch === 'B' || t.branch === 'C') && this.tags.fakeNewsSite) synergies.push('fake_news_amp');
+      if (['T0125', 'T0049', 'AI-04', 'AI-01', 'AI-02'].includes(t.id) && (activeIds.has('T0093') || hasAI08)) synergies.push('botnet_flood');
+      if (['T0125', 'T0078'].includes(t.id) && activeIds.has('T0096')) synergies.push('farm_dismay');
+      if (t.branch === 'B' && this.tags.personaAsset) synergies.push('persona_pr');
+
+      let eraStatus = 'normal';
+      if (eraLead > 0) {
+        eraStatus = 'lead';
+      } else if (
+        (['T0123', 'T0047', 'T0048', 'T0084', 'T0077', 'T0016'].includes(t.id) && this.eraIdx >= 2) ||
+        (t.id === 'T0044' && this.eraIdx >= 1)
+      ) {
+        eraStatus = 'outdated';
+      }
+
+      const n2Jump = this.R[1][1] - preN2;
+      const ai01NoPrep = (t.id === 'AI-01' && !(this.tags.videoCollapse || this.tags.liarDividend || this.tags.visualDesens));
+      const backlash = (matchTier === 'misfire') || (n2Jump >= 0.85) || ai01NoPrep;
+
+      return {
+        ok: true,
+        method: t.branch,
+        techId: t.id,
+        costG: cost,
+        addTaint: 0,
+        outcome: {
+          matchTier,
+          eraStatus,
+          backlash,
+          synergies,
+          heatDelta: this.heat - preHeat
+        }
+      };
+    }
+
+    // 弹窗关闭后给予短暂的反馈阅读保护窗（仅延后下次弹窗，世界时间照常推进）
+    setPostPopupGrace() {
+      const grace = [5.2, 4.6, 4.0, 2.8][this.eraIdx] || 4.0;
+      this.postPopupGrace = Math.max(this.postPopupGrace || 0, grace);
     }
 
     // 获取当前时代处于激活状态的自动托管基建（E1→T0113，E2→T0149）
@@ -1676,17 +1730,23 @@
             const matchBonus = (evMatch && ndMatch) ? 4.5 : ((evMatch || ndMatch) ? 1.5 : 0);
             const permBonus = isNewPermD ? (snap.heat < 45 ? 0.8 : 0.2) : 0;
 
-            // 风险分级：低热期避免为微小过量压制而花光家底（保留后续高光事件底钱）；高热危机时优先全力保命
+            // 风险分级：低中热期适度为即将到来的高光关键节点保留底钱，避免外包花光资金导致关键节点无法选择；高热危机时优先全力保命
             const postHeatCost = this.heat > 25 ? (25 * 1.4 + (this.heat - 25) * 3.4) : (this.heat * 1.4);
             const effCostG = res.costG || 0;
             const remainG = Math.max(0, snap.gold - effCostG);
-            const reserveFloor = this.eraIdx === 0 ? 64 : (this.eraIdx === 1 ? 115 : 140);
-            const reservePenalty = (this.heat < 35 && remainG < reserveFloor)
-              ? ((reserveFloor - remainG) / reserveFloor) * 26.0
-              : 0;
+            const upcomingHL = (this.eraIdx === 0 && ((this.time >= 14 && !this.firedHighlights.has('E1-K1')) || (this.time >= 48 && !this.e1GatekeeperFired)))
+              || (this.eraIdx === 1 && ((this.time >= 86 && !this.firedHighlights.has('E2-K1')) || (this.time >= 120 && !this.firedHighlights.has('E2-K2'))));
+            const baseFloor = this.eraIdx === 0 ? 72 : (this.eraIdx === 1 ? 135 : 140);
+            const reserveFloor = upcomingHL ? Math.round(baseFloor * 1.25) : baseFloor;
+            let reservePenalty = 0;
+            if (remainG < reserveFloor) {
+              const deficitFrac = (reserveFloor - remainG) / reserveFloor;
+              if (this.heat < 35) reservePenalty = deficitFrac * 30.0;
+              else if (this.heat < 55) reservePenalty = deficitFrac * 16.0;
+            }
             const costPenalty = this.heat < 30
               ? (effCostG * 0.14 + reservePenalty)
-              : (effCostG * 0.022);
+              : (effCostG * 0.032 + reservePenalty);
 
             score = -postHeatCost
               - weightedPressure * 0.72

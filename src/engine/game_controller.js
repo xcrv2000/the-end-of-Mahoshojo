@@ -14,7 +14,7 @@
   // 全局基础倍速随玩家最高抵达世代渐进提升（最高E1: 0.8× / 最高E2: 0.9× / 最高E3: 1.0× / 最高E4及终幕: 1.2×）
   const BASE_SPEED_BY_FARTHEST_ERA = [0.8, 0.9, 1.0, 1.2];
   const POPUP_BASE_DURATION_SEC = 30.0; // 1.0× 基准下的事件响应窗口 30.0 秒（随全局基础倍速同步缩放：0.8×下约 37.5s，1.2×下约 25.0s）
-  const AUTO_SELECT_DELAY_SEC = 10.0;   // E 线托管基建（T0113/T0149）在常规事件弹出 10.0 秒后自动择优执行
+  const AUTO_SELECT_DELAY_SEC = 3.0;    // E 线托管基建（T0113/T0149）在常规事件弹出 3.0 秒后自动择优执行
   const AUTO_PICK_HIGHLIGHT_SEC = 0.65; // 自动选中后高亮展示时长（秒），期间玩家仍可手动点击覆盖
 
   function deepClone(v) {
@@ -83,6 +83,10 @@
       // 结算与终幕标记
       this.lastSettlement = null;
       this.closingBlueMode = false;
+      this.awakeningMonsterMode = false;
+      this.monsterTimers = [];
+      this.feedbackTimers = [];
+      this.startedWithAllFixedBlue = false;
 
       // 仅在 dev_embed=1 下启用的联调快照与波形历史
       this.devPeek = false;
@@ -479,7 +483,40 @@
     }
 
     // ==================== 局内主循环启动 ====================
+    clearMonsterTimers() {
+      if (Array.isArray(this.monsterTimers) && this.monsterTimers.length) {
+        this.monsterTimers.forEach(id => clearTimeout(id));
+        this.monsterTimers = [];
+      }
+      this.awakeningMonsterMode = false;
+    }
+
+    clearFeedbackTimers() {
+      if (Array.isArray(this.feedbackTimers) && this.feedbackTimers.length) {
+        this.feedbackTimers.forEach(id => clearTimeout(id));
+        this.feedbackTimers = [];
+      }
+    }
+
+    // 错峰推送操作反馈推文（不阻塞世界时钟，同时留出清晰阅读节奏）
+    scheduleStaggeredFeedback(posts) {
+      if (!Array.isArray(posts) || !posts.length) return;
+      const scale = Math.min(2.4, Math.max(1.0, this.speedMult || 1.0));
+      const baseDelays = [240, 1100, 1960];
+      posts.forEach((post, idx) => {
+        const delayMs = Math.round((baseDelays[idx] ?? (240 + idx * 860)) / scale);
+        const tid = setTimeout(() => {
+          if (!this.running || this.closingBlueMode || this.awakeningMonsterMode) return;
+          this.pushFeedPost(post, true);
+          this.ui.scrollFeedToBottom(true);
+        }, delayMs);
+        this.feedbackTimers.push(tid);
+      });
+    }
+
     beginMainRun(chapterBanner) {
+      this.clearMonsterTimers();
+      this.clearFeedbackTimers();
       this.hawkes.resetRun();
       this.director.resetRun();
       this.activeEvent = null;
@@ -492,6 +529,9 @@
       this.reboundPosts = [];
       this.reboundIdx = 0;
       this.closingBlueMode = false;
+      this.startedWithAllFixedBlue = this.saveStore.hasAllFixedBlueTechs();
+      const dock = document.getElementById('uiBottomDock');
+      if (dock) dock.classList.remove('locked');
       this.pendingAlertTicker = null;
       this.simAcc = 0;
       this.ecoAcc = 0;
@@ -538,6 +578,8 @@
 
     stopLoop() {
       this.running = false;
+      this.clearMonsterTimers();
+      this.clearFeedbackTimers();
       if (this.rafId) {
         root.cancelAnimationFrame(this.rafId);
         this.rafId = null;
@@ -746,7 +788,7 @@
             }
             this.ui.refreshPopupAffordability(this.activeEvent.options, this.hawkes.gold);
 
-            // E 线时代托管基建（E1→T0113 / E2→T0149）：常规事件满 10s 自动择优高亮执行；高光事件永不自动选
+            // E 线时代托管基建（E1→T0113 / E2→T0149）：常规事件满 3s 自动择优高亮执行；高光事件永不自动选
             const autoTech = this.hawkes.getActiveAutoPilotTech();
             if (autoTech && !this.activeEvent.isHighlight) {
               this.autoSelectElapsed += dispDt;
@@ -939,7 +981,9 @@
       if (payload.leadPool && payload.leadPool.length) {
         const leadRaw = payload.leadPool[Math.floor(Math.random() * payload.leadPool.length)];
         const p = ENG.parseLineTweet(leadRaw);
-        this.pushFeedPost(this.director.makePostObject(p.name, p.text, true, null), true);
+        const leadWeight = payload.isHighlight ? 'surge' : 'high';
+        const leadPulse = (payload.isHighlight || this.hawkes.heat >= 55) ? 'both' : 'rt';
+        this.pushFeedPost(this.director.makePostObject(p.name, p.text, true, null, { weight: leadWeight, pulse: leadPulse }), true);
         this.lastEventLeadIndex = this.feedPosts.length - 1;
       } else {
         this.lastEventLeadIndex = this.feedPosts.length;
@@ -1012,8 +1056,18 @@
       this.ui.closeEventPopup();
       this.restoreSpeedAfterEvent();
       this.syncAudioForRun();
-      const fbPosts = this.director.onEventResolved(ev, opt, result.method);
-      fbPosts.forEach(p => this.pushFeedPost(p, true));
+
+      // 弹窗关闭后的呼吸保护窗（仅延后下次弹窗，不拖慢世界时钟），并短暂延后无关日常底噪以免顶走反馈
+      this.hawkes.setPostPopupGrace();
+      this.ecoAcc = -2.2;
+
+      // 在反馈推文前插入极简分隔条（仅保留技术名，无金额与多余符号）
+      const techMeta = opt.techId === 'MAGIC' ? null : DATA.TECH_BY_ID[opt.techId];
+      const dividerLabel = opt.techId === 'MAGIC' ? '认知迷雾' : (techMeta ? techMeta.name : opt.techId);
+      this.pushFeedPost({ isDivider: true, label: dividerLabel }, true);
+
+      const fbPosts = this.director.onEventResolved(ev, opt, result.method, result.outcome);
+      this.scheduleStaggeredFeedback(fbPosts);
       this.ui.scrollFeedToBottom(true);
       this.syncMainHUD();
 
@@ -1039,8 +1093,10 @@
 
       this.playSfx('action_ignore');
       this.hawkes.applyTimeoutPenalty(ev.targetNode);
+      this.hawkes.setPostPopupGrace();
+      this.ecoAcc = -2.0;
       const posts = this.director.onEventIgnored(ev);
-      posts.forEach(p => this.pushFeedPost(p, true));
+      this.scheduleStaggeredFeedback(posts);
       this.ui.scrollFeedToBottom(true);
       this.syncMainHUD();
       this.syncAudioForRun();
@@ -1054,7 +1110,7 @@
     }
 
     onManualRewind() {
-      if (this.hawkes.reboundMode || this.closingBlueMode) return;
+      if (this.hawkes.reboundMode || this.closingBlueMode || this.awakeningMonsterMode) return;
       this.playSfx('rewind_crash');
       this.activeEvent = null;
       this.autoSelectElapsed = 0;
@@ -1101,20 +1157,99 @@
       );
     }
 
+    // 终局/失败触发时强制清理当前打开的突发事件弹窗，返回此前是否正处于弹窗中
+    dismissActiveEventForEnding() {
+      const hadPopup = !!this.activeEvent;
+      this.activeEvent = null;
+      this.popupRemain = 0;
+      this.popupBuzzQueue = [];
+      this.autoSelectElapsed = 0;
+      this.autoSelectPending = null;
+      this.ui.closeEventPopup();
+      this.syncAudioForRun();
+      return hadPopup;
+    }
+
     onWorldAwakened() {
       this.stopLoop();
-      this.playSfx('rewind_crash');
+      const hadPopup = this.dismissActiveEventForEnding();
       const wasRebound = this.hawkes.reboundMode;
-      this.ui.playCrashOverlay(
-        wasRebound ? 'rebound' : 'awakened',
-        uiCopy('awakened_crash_title', '魔法少女成为了世界常识'),
-        wasRebound
-          ? uiCopy('rebound_crash_sub', '二十年无人按压的余烬，终于还是烧透了夜空……')
-          : uiCopy('awakened_crash_sub', '无数人同时望向夜空，世界把你排斥出去了……'),
-        () => {
-          this.concludeRun(wasRebound ? 'rebound' : 'awakened');
+      const s = this.saveStore.data;
+      const showMonsterSequence = (!wasRebound && s.runCount >= 2);
+      // 若触发瞬间正打开事件窗口，预留 280ms 等弹窗关闭动画（240ms）完整收起后再启动后续演出
+      const popupCloseWaitMs = hadPopup ? 280 : 0;
+
+      if (!showMonsterSequence) {
+        const launchCrash = () => {
+          this.awakeningMonsterMode = false;
+          this.playSfx('rewind_crash');
+          this.ui.playCrashOverlay(
+            wasRebound ? 'rebound' : 'awakened',
+            uiCopy('awakened_crash_title', '魔法少女成为了世界常识'),
+            wasRebound
+              ? uiCopy('rebound_crash_sub', '二十年无人按压的余烬，终于还是烧透了夜空……')
+              : uiCopy('awakened_crash_sub', '无数人同时望向夜空，世界把你排斥出去了……'),
+            () => {
+              this.concludeRun(wasRebound ? 'rebound' : 'awakened');
+            }
+          );
+        };
+        if (popupCloseWaitMs > 0) {
+          this.awakeningMonsterMode = true;
+          this.resetSpeedTo1x();
+          const dock = document.getElementById('uiBottomDock');
+          if (dock) dock.classList.add('locked');
+          this.syncMainHUD();
+          this.monsterTimers.push(setTimeout(launchCrash, popupCloseWaitMs));
+        } else {
+          launchCrash();
         }
-      );
+        return;
+      }
+
+      // 第二周目起热度满 100%：先确保事件弹窗完整收起，再在信息流刷新 2~3 条魔物初现突发推文，最后进入觉醒失败遮罩与结算
+      this.awakeningMonsterMode = true;
+      this.resetSpeedTo1x();
+      const dock = document.getElementById('uiBottomDock');
+      if (dock) dock.classList.add('locked');
+      this.syncMainHUD();
+
+      const startMonsterSequence = () => {
+        this.setTicker('紧急快讯：城区多处上空出现不明裂隙，请市民远离高架与空旷地带。', true);
+        const monsterPosts = this.director.buildMonsterEmergencePosts();
+        this.lastEventLeadIndex = this.feedPosts.length;
+        const stepMs = 1300;
+        const firstDelayMs = 220;
+
+        monsterPosts.forEach((post, idx) => {
+          const tid = setTimeout(() => {
+            this.pushFeedPost(post, true);
+            this.ui.scrollFeedToBottom(true);
+          }, firstDelayMs + idx * stepMs);
+          this.monsterTimers.push(tid);
+        });
+
+        const crashDelayMs = firstDelayMs + Math.max(1, monsterPosts.length) * stepMs + 550;
+        const endTid = setTimeout(() => {
+          this.awakeningMonsterMode = false;
+          this.playSfx('rewind_crash');
+          this.ui.playCrashOverlay(
+            'awakened',
+            uiCopy('awakened_crash_title', '魔法少女成为了世界常识'),
+            '世界开始出现魔物。\n无数人同时望向夜空，你被排斥出去了……',
+            () => {
+              this.concludeRun('awakened');
+            }
+          );
+        }, crashDelayMs);
+        this.monsterTimers.push(endTid);
+      };
+
+      if (popupCloseWaitMs > 0) {
+        this.monsterTimers.push(setTimeout(startMonsterSequence, popupCloseWaitMs));
+      } else {
+        startMonsterSequence();
+      }
     }
 
     onReached11Min() {
@@ -1125,6 +1260,7 @@
       // 彩蛋：第一周目直接胜利 → 《世界外的祈愿》
       if (s.runCount === 1) {
         this.stopLoop();
+        this.dismissActiveEventForEnding();
         s.tasWin = true;
         this.saveStore.save();
         this.ui.showChapterBanner(DATA.CHAPTER_NAMES.easter_egg);
@@ -1323,10 +1459,15 @@
 
       const titleMap = {
         breakdown: '灵魂宝石彻底浑浊',
-        awakened: '魔法成为了常识',
+        awakened: s.runCount >= 2 ? '魔法少女变成了常识' : '魔法成为了常识',
         rebound: '当你闭上眼睛的那一天',
         manual: '时间再次回溯'
       };
+      const consequenceText = (!isFirstRunFail && s.runCount >= 2)
+        ? (reason === 'awakened'
+          ? '世界开始出现魔物'
+          : (reason === 'breakdown' ? '失控的魔力暴露了一切，世界开始出现魔物' : ''))
+        : '';
       const gemMap = {
         breakdown: 'assets/soulgem/gem_100.png',
         awakened: 'assets/soulgem/gem_75.png',
@@ -1344,15 +1485,20 @@
         s.seenAct4SpeedHint = true;
       }
 
+      // 点满除「舆论场定向深耕」外的全部 15 项蓝线建制后的下一个周目，若仍有操作通关，追加温柔引导
+      const showLetGoHint = (reason === 'rebound' && !isFirstAct4Clear && this.startedWithAllFixedBlue && this.hawkes.interventionsCount > 0);
+      let intelFlavorText = intelAward.flavor;
+      if (showAct4SpeedHint) intelFlavorText += ' 现可在右上角切换 5× 加速。';
+      if (showLetGoHint) intelFlavorText += ' 要不要试试放手？';
+
       this.lastSettlement = {
         reason,
         gem: gemMap[reason] || 'assets/soulgem/gem_100.png',
         title: titleMap[reason] || '时间再次回溯',
+        consequence: consequenceText,
         sub: reason === 'rebound' ? '二十余年过去，无人按压的余烬再次燃起' : reachText,
         intelGained: intelAward.gained,
-        intelFlavor: showAct4SpeedHint
-          ? `${intelAward.flavor} 现可在右上角切换 5× 加速。`
-          : intelAward.flavor,
+        intelFlavor: intelFlavorText,
         snapshots: settlementSnapshots,
         reopenQuestion: s.redFirstCleared,
         hintBlue: isFirstAct4Clear,

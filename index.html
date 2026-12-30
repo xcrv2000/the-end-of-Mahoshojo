@@ -202,6 +202,7 @@
         <div class="settle-banner aero-glass">
           <img id="settleGemImg" class="settle-gem" src="assets/soulgem/gem_100.png" alt="" />
           <h2 id="settleTitle" class="settle-title">时间再次回溯</h2>
+          <p id="settleConsequence" class="settle-consequence" style="display:none;"></p>
           <p id="settleSub" class="settle-sub"></p>
         </div>
 
@@ -258,10 +259,11 @@
     </div>
   </div>
 
-  <!-- 数据层（文案数据由 scripts/sync_data.js 从 文字工作台.html 同步生成） -->
+  <!-- 数据层（src/data/ 为唯一主数据源直接维护；文字工作台.html 已不再作为数据源，仅作查阅） -->
   <script src="src/data/tech_catalog.js"></script>
   <script src="src/data/narrative_events.js"></script>
   <script src="src/data/narrative_actions.js"></script>
+  <script src="src/data/option_templates.js"></script>
   <script src="src/data/narrative_eco.js"></script>
   <script src="src/data/narrative_scripts.js"></script>
   <script src="src/data/audio_banks.js"></script>

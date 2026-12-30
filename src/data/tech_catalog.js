@@ -117,7 +117,7 @@
       id: 'T0123', name: '硬删帖', branch: 'A', era: 'E1', intel: 2, costG: 55, upkeep: 0,
       prev: [], next: ['T0047', 'T0048', 'T0124'], synFrom: [], synTo: [],
       nodes: ['N1', 'N2', 'N3'], events: ['M1', 'M2'], simOp: 'censor',
-      playerDesc: '直接抹除刚冒头的目击原帖。在门户与贴吧年代立竿见影，但在人人爱截图存证的时代，越删越像心里有鬼。',
+      playerDesc: '直接抹除刚冒头的目击原帖。在门户与千吧年代立竿见影，但在人人爱截图存证的时代，越删越像心里有鬼。',
       playerHint: '早期高效，中后期易引发好事者截图反扑'
     },
     {
@@ -454,7 +454,7 @@
       id: 'T0094', name: '渗透社群', branch: 'E', era: 'E1', eraSpan: '门户~社媒自动运转', activeStart: 0, activeEnd: 1,
       intel: 3, costG: 0, upkeep: 0.6, prev: [], next: ['T0117'], synFrom: [], synTo: [],
       nodes: ['N1', 'N2', 'N4'], events: ['M1', 'M2'], simOp: 'toggle_infra',
-      playerDesc: '在贴吧与群组里提前安插温和的版务和群管，大幅减轻硬删帖带来的逆反刺痛；进入算法时代后自然退场。',
+      playerDesc: '在千吧与群组里提前安插温和的版务和群管，大幅减轻硬删帖带来的逆反刺痛；进入算法时代后自然退场。',
       playerHint: '自动渠道 · 门户~社媒期运转 (-0.6 G/s)'
     },
     {
@@ -515,17 +515,17 @@
     },
     {
       id: 'T0113', name: '商业公关外包', branch: 'E', era: 'E2', eraSpan: '门户期自动托管', activeStart: 0, activeEnd: 0,
-      autoEra: 0, intel: 12, costG: 0, upkeep: 1.8, prev: [], next: ['T0149'], synFrom: [], synTo: [],
+      autoEra: 0, intel: 12, costG: 0, upkeep: 1.2, prev: [], next: ['T0149'], synFrom: [], synTo: [],
       nodes: ['N1', 'N2', 'N3', 'N4', 'N5'], events: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'], simOp: 'auto_pilot',
-      playerDesc: '把移动社交时代见识过的商业舆情与危机公关外包提前引入门户年代。第一世代常规事件弹出后，外包团队会自动挑出当前买得起的最优世俗方案代为出手，代价是极高昂的顾问维持费。',
-      playerHint: '自动托管 · 仅门户期运转 · 10s 自动择优 (-1.8 G/s)'
+      playerDesc: '把移动社交时代见识过的商业舆情与危机公关外包提前引入门户年代。第一世代常规事件弹出后，外包团队会自动挑出当前买得起的最优世俗方案代为出手，代价是不菲的顾问维持费。',
+      playerHint: '自动托管 · 仅门户期运转 · 3s 自动择优 (-1.2 G/s)'
     },
     {
       id: 'T0149', name: '云端舆情中枢', branch: 'E', era: 'E3', eraSpan: '社媒期自动托管', activeStart: 1, activeEnd: 1,
-      autoEra: 1, intel: 54, costG: 0, upkeep: 7.2, prev: ['T0113'], next: [], synFrom: [], synTo: [],
+      autoEra: 1, intel: 54, costG: 0, upkeep: 4.8, prev: ['T0113'], next: [], synFrom: [], synTo: [],
       nodes: ['N1', 'N2', 'N3', 'N4', 'N5'], events: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'], simOp: 'auto_pilot',
-      playerDesc: '将短视频时代成熟的云端监控与程序化调度中枢前移至移动社交年代。第二世代常规事件弹出后，系统会自动挑出当前买得起的最优世俗方案代为善后。高昂的云端调度费将吃掉大量收入。',
-      playerHint: '自动托管 · 仅社媒期运转 · 10s 自动择优 (-7.2 G/s)'
+      playerDesc: '将短视频时代成熟的云端监控与程序化调度中枢前移至移动社交年代。第二世代常规事件弹出后，系统会自动挑出当前买得起的最优世俗方案代为善后。持续的云端调度费将消耗一定收入。',
+      playerHint: '自动托管 · 仅社媒期运转 · 3s 自动择优 (-4.8 G/s)'
     },
 
     // ==================== 终章 DISARM Blue 蓝方制度与日常生态 (15 项交织建制 · 0 维持费) ====================
@@ -672,8 +672,11 @@
   ];
   const BLUE_SPHERE_COSTS = [160, 230, 320, 440, 580];
 
-  // 终章（进入第四幕后）分段情报递增倍率（越往后倍率越高，完整通关 660s 再给额外全景复盘 Bonus → 约 1,102 点）
-  const ACT4_INTEL_MULTS = [1.2, 1.4, 1.8, 2.2, 2.6, 3.0, 3.2, 3.4];
+  // 历史抵达最远时代对应的每周目情报倍率（E1:1.0 / E2:1.1 / E3:1.2 / E4及终章:1.5）
+  const FARTHEST_ERA_INTEL_MULTS = [1.0, 1.1, 1.2, 1.5];
+
+  // 终章（进入第四幕后）分段情报递增倍率（已相对 1.5× 时代倍率同步折算下调，维持原终章满通关 ~1,102 点节奏）
+  const ACT4_INTEL_MULTS = [0.80, 0.93, 1.20, 1.47, 1.73, 2.00, 2.13, 2.27];
   const ACT4_FULL_CLEAR_BONUS = 150;
 
   const TECH_BY_ID = Object.fromEntries(TECHS.map(t => [t.id, t]));
@@ -683,6 +686,7 @@
   root.MG_DATA.RUN_DURATION_SEC = RUN_DURATION_SEC;
   root.MG_DATA.INTEL_SEGMENTS = INTEL_SEGMENTS;
   root.MG_DATA.ACT4_INTEL_SEGMENTS = ACT4_INTEL_SEGMENTS;
+  root.MG_DATA.FARTHEST_ERA_INTEL_MULTS = FARTHEST_ERA_INTEL_MULTS;
   root.MG_DATA.ACT4_INTEL_MULTS = ACT4_INTEL_MULTS;
   root.MG_DATA.ACT4_FULL_CLEAR_BONUS = ACT4_FULL_CLEAR_BONUS;
   root.MG_DATA.ERA_ECON_CONFIG = ERA_ECON_CONFIG;
