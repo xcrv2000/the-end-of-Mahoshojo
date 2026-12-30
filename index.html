@@ -4,11 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>魔法少女的终结</title>
+  <script src="//s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"></script>
   <link rel="stylesheet" href="src/styles/game.css" />
 </head>
 <body>
   <div class="stage">
     <div id="app" data-era="E1">
+      <!-- B站 Toy App 全屏安全区顶部刘海层（Web 端高度为 0） -->
+      <div id="toySafeNotch" class="toy-safe-notch" aria-hidden="true"></div>
+
+      <div id="appBody" class="app-body">
       <div class="aero-bubbles">
         <div class="bubble b1"></div>
         <div class="bubble b2"></div>
@@ -256,6 +261,10 @@
       <div id="drawerMask" class="drawer-mask">
         <div id="drawerContent" class="drawer-panel"></div>
       </div>
+      </div><!-- /#appBody -->
+
+      <!-- B站 Toy App 底部安全区留白层（仅 safeArea.bottom > 0 时显示） -->
+      <div id="toySafeBottom" class="toy-safe-bottom" aria-hidden="true"></div>
     </div>
   </div>
 
@@ -269,6 +278,7 @@
   <script src="src/data/audio_banks.js"></script>
 
   <!-- 游戏引擎层 -->
+  <script src="src/engine/toy_adapter.js"></script>
   <script src="src/engine/audio_engine.js"></script>
   <script src="src/engine/save_store.js"></script>
   <script src="src/engine/hawkes_engine.js"></script>
@@ -280,6 +290,7 @@
   <script src="src/ui/ui_renderer.js"></script>
   <script>
     window.addEventListener('DOMContentLoaded', () => {
+      if (window.MG_TOY) window.MG_TOY.init();
       const ui = new window.MG_UI.UIRenderer();
       const ctrl = new window.MG_ENGINE.GameController(ui);
       ctrl.init();
